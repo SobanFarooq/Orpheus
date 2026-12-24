@@ -14,4 +14,4 @@
   <ProjectReference Include="../Orpheus.Infrastructure/Orpheus.Infrastructure.csproj"/>
   <Resource Include="../../assets/Midnight.png" Link="Midnight.png"/>
  </ItemGroup>
-</Project>
+<ItemGroup Condition="'$(Smoke)'=='true'"><Compile Include="../../tests/DesktopSmoke.cs"/></ItemGroup></Project>
