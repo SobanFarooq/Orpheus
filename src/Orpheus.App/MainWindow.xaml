@@ -3,10 +3,10 @@
 <WindowChrome.WindowChrome><WindowChrome CaptionHeight="43" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/></WindowChrome.WindowChrome>
 <Grid x:Name="Root" ClipToBounds="True">
  <Image x:Name="Prior" Stretch="Fill"/>
- <Image x:Name="Wall" Stretch="Fill"/>
+ <Image x:Name="Wall" Stretch="Fill"/><Image x:Name="Diffuse" Visibility="Collapsed" Opacity=".90" Stretch="Fill"/>
  <Rectangle x:Name="Shade"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#DF060912"/><GradientStop Color="#A4080B12" Offset=".35"/><GradientStop Color="#08080B12" Offset=".78"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
  <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#71050A13"/><GradientStop Color="#00080B12" Offset=".22"/><GradientStop Color="#00080B12" Offset=".55"/><GradientStop Color="#ED050810" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
- <Grid x:Name="Browse">
+ <Grid x:Name="Browse" WindowChrome.IsHitTestVisibleInChrome="False">
   <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="36,24">
    <Grid Width="34" Height="36"><Ellipse Stroke="White" StrokeThickness="2" Margin="4,2"/><Ellipse Stroke="{DynamicResource Accent}" StrokeThickness="1.6" Margin="10,2" RenderTransformOrigin=".5,.5"><Ellipse.RenderTransform><RotateTransform Angle="26"/></Ellipse.RenderTransform></Ellipse></Grid>
    <TextBlock Text="O R P H E U S" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Margin="12,0"/>
@@ -52,12 +52,12 @@
   </Border>
  </Grid>
  <v:VideoView x:Name="Video" Visibility="Collapsed">
-  <Grid x:Name="Overlay" Background="#01000000" Focusable="True" PreviewKeyDown="Keys" MouseMove="Wake" MouseLeftButtonDown="VideoClick" AllowDrop="True" Drop="DropMedia">
+  <Grid TextElement.Foreground="White" x:Name="Overlay" Background="#01000000" Focusable="True" PreviewKeyDown="Keys" MouseMove="Wake" MouseLeftButtonDown="VideoClick" AllowDrop="True" Drop="DropMedia">
    <Border x:Name="Cover" Background="Black"/>
-   <Grid x:Name="Chrome" Margin="28">
+   <Grid x:Name="Chrome" WindowChrome.IsHitTestVisibleInChrome="True" Margin="28">
     <Border Style="{StaticResource Glass}" Background="#C0121721" HorizontalAlignment="Left" VerticalAlignment="Top"><StackPanel Orientation="Horizontal" x:Name="TopBar"/></Border>
     <Border Style="{StaticResource Glass}" Background="#D00B101C" VerticalAlignment="Bottom" Padding="18,8">
-     <StackPanel><DockPanel><TextBlock x:Name="Elapsed" VerticalAlignment="Center"/><TextBlock x:Name="Remaining" DockPanel.Dock="Right" VerticalAlignment="Center"/><Slider x:Name="Timeline" AutomationProperties.Name="Playback position" IsMoveToPointEnabled="True"/></DockPanel>
+     <StackPanel><DockPanel><TextBlock x:Name="Elapsed" Foreground="White" VerticalAlignment="Center"/><TextBlock x:Name="Remaining" Foreground="White" DockPanel.Dock="Right" VerticalAlignment="Center"/><Slider x:Name="Timeline" AutomationProperties.Name="Playback position" IsMoveToPointEnabled="True"/></DockPanel>
      <StackPanel x:Name="Transport" HorizontalAlignment="Center" Orientation="Horizontal"/></StackPanel>
     </Border>
    </Grid>

@@ -1,103 +1,133 @@
 ﻿namespace Orpheus;
+
 public partial class MainWindow
 {
-    readonly MediaPlayer menu=new(){Volume=0};
+    readonly MediaPlayer menu = new() { Volume = 0 };
     string? menuPath;
-    void Atmosphere(){
-        Panel.Children.Add(Text("Menu ambience",20));
-        var label=Text(Path.GetFileName(prefs.GetValueOrDefault("ambience","Silent")));
+    void Atmosphere()
+    {
+        Panel.Children.Add(Text("Menu ambience", 20));
+        var label = Text(Path.GetFileName(prefs.GetValueOrDefault("ambience", "Silent")));
         Panel.Children.Add(label);
-        Panel.Children.Add(Row(Btn("Choose local audio",()=>{
-            var d=new OpenFileDialog{Filter="Local ambience|*.wav;*.mp3;*.wma;*.m4a"};
-            if(d.ShowDialog()==true){Save("ambience",d.FileName);label.Text=d.SafeFileName;}
-        }),Btn("Silence",()=>{Save("ambience","");label.Text="Silent";SilenceMenu();})));
-        var gain=new Slider{Maximum=40,Value=int.TryParse(prefs.GetValueOrDefault("gain"),out int v)?v:12};
-        AutomationProperties.SetName(gain,"Menu volume");gain.ValueChanged+=(_,_)=>Save("gain",((int)gain.Value).ToString());Panel.Children.Add(gain);
+        Panel.Children.Add(Row(Btn("Choose local audio", () =>
+        {
+            var d = new OpenFileDialog { Filter = "Local ambience|*.wav;*.mp3;*.wma;*.m4a" };
+            if (d.ShowDialog() == true) { Save("ambience", d.FileName); label.Text = d.SafeFileName; }
+        }), Btn("Silence", () => { Save("ambience", ""); label.Text = "Silent"; SilenceMenu(); })));
+        var gain = new Slider { Maximum = 40, Value = int.TryParse(prefs.GetValueOrDefault("gain"), out int v) ? v : 12 };
+        AutomationProperties.SetName(gain, "Menu volume"); gain.ValueChanged += (_, _) => Save("gain", ((int)gain.Value).ToString()); Panel.Children.Add(gain);
     }
-    void SilenceMenu(){menu.Volume=0;menu.Pause();}
-    void AmbienceTick(){
-        var path=prefs.GetValueOrDefault("ambience","");
-        if(player?.Current!=null||Video.IsVisible||path=="")return;
-        if(menuPath!=path){
-            menu.Close();menuPath=path;
-            if(!File.Exists(path)){Notify("Menu audio is unavailable.");return;}
-            menu.MediaEnded-=Loop;menu.MediaEnded+=Loop;
-            menu.MediaFailed-=AudioFailed;menu.MediaFailed+=AudioFailed;
-            menu.Volume=0;menu.Open(new Uri(path));
+    void SilenceMenu() { menu.Volume = 0; menu.Pause(); }
+    void AmbienceTick()
+    {
+        var path = prefs.GetValueOrDefault("ambience", "");
+        if (player?.Current != null || Video.IsVisible || path == "") return;
+        if (menuPath != path)
+        {
+            menu.Close(); menuPath = path;
+            if (!File.Exists(path)) { Notify("Menu audio is unavailable."); return; }
+            menu.MediaEnded -= Loop; menu.MediaEnded += Loop;
+            menu.MediaFailed -= AudioFailed; menu.MediaFailed += AudioFailed;
+            menu.Volume = 0; menu.Open(new Uri(path));
         }
-        double target=IsActive&&WindowState!=WindowState.Minimized?(int.TryParse(prefs.GetValueOrDefault("gain"),out int n)?n:12)/100d:0;
-        if(menu.Volume==0&&target>0)menu.Play();
-        menu.Volume=Math.Clamp(menu.Volume+Math.Clamp(target-menu.Volume,-.025,.025),0,1);
-        if(menu.Volume==0)menu.Pause();
+        double target = IsActive && WindowState != WindowState.Minimized ? (int.TryParse(prefs.GetValueOrDefault("gain"), out int n) ? n : 12) / 100d : 0;
+        if (menu.Volume == 0 && target > 0) menu.Play();
+        menu.Volume = Math.Clamp(menu.Volume + Math.Clamp(target - menu.Volume, -.025, .025), 0, 1);
+        if (menu.Volume == 0) menu.Pause();
     }
-    void Loop(object? sender,EventArgs e){menu.Position=TimeSpan.Zero;if(menu.Volume>0)menu.Play();}
-    void AudioFailed(object? sender,ExceptionEventArgs e){Save("ambience","");Notify("Choose another menu audio file.");}
+    void Loop(object? sender, EventArgs e) { menu.Position = TimeSpan.Zero; if (menu.Volume > 0) menu.Play(); }
+    void AudioFailed(object? sender, ExceptionEventArgs e) { Save("ambience", ""); Notify("Choose another menu audio file."); }
     Slider? songSeek;
     TextBlock? songTime;
     Button? songPause;
-    void MusicPage(){
-        Music.Children.Clear();Mini.Visibility=Collapsed;
-        var active=player?.Current is {Audio:true};
-        var song=active?player!.Current:selected;
-        var left=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left,Width=Math.Clamp(ActualWidth*.33,310,480)};
+    void MusicPage()
+    {
+        Music.Children.Clear(); Mini.Visibility = Collapsed;
+        var active = player?.Current is { Audio: true };
+        var song = active ? player!.Current : selected;
+        var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Clamp(ActualWidth * .33, 310, 480) };
         Music.Children.Add(left);
-        left.Children.Add(Text(active?"N O W    P L A Y I N G":"M U S I C",13));
-        if(song==null){
-            left.Children.Add(Text("Your music",42));left.Children.Add(Btn("Add folder",PickFolder,"Primary"));left.Children.Add(Btn("Open file",OpenFile));
-        }else{
-            var side=Math.Clamp(ActualHeight*.37,165,375);
-            var album=library.Find(x=>x.Type==Kind.Music&&x.Items.Any(t=>t.Key==song.Key))??current;
-            var art=new Border{Width=side,Height=side,HorizontalAlignment=HorizontalAlignment.Left,CornerRadius=new(19),
-                Background=new ImageBrush(album==null?fallback:Thumbnail(album)){Stretch=Stretch.UniformToFill}};
-            left.Children.Add(art);
-            var label=Text(active?song.Label:song.Title,28);label.TextTrimming=TextTrimming.CharacterEllipsis;label.MaxHeight=42;left.Children.Add(label);
-            left.Children.Add(Text(song.Artist,16));
-            if(active){
-                songTime=Text("",13);songSeek=new Slider{IsMoveToPointEnabled=true,Width=185};WireSeek(songSeek);left.Children.Add(Row(songSeek,songTime));
-                songPause=GlyphButton("\uE769","Pause or play",()=>player!.Pause());
-                left.Children.Add(Row(GlyphButton("\uE892","Previous",()=>Step(-1)),songPause,GlyphButton("\uE893","Next",()=>Step(1)),GlyphButton("\uE71A","Stop",Stop),
-                    Btn(new[]{"Off","All","One"}[player!.Repeat],()=>{player.Repeat=(player.Repeat+1)%3;MusicPage();})));
-                var volumeBar=new Slider{Maximum=100,Value=volume,Width=130};volumeBar.ValueChanged+=(_,_)=>SetVolume((int)volumeBar.Value);
-                left.Children.Add(Row(Text("Volume",13),volumeBar,Btn("Save queue",()=>ManualEditor(player.Queue.ToArray(),"My playlist"))));
-            }else if(current!=null)left.Children.Add(Row(Btn("Play",()=>PlayShelf(current,song),"Primary"),Btn("Tracks",()=>Details(current)),GlyphButton("\uE712","More",()=>More(current))));
+        left.Children.Add(Text(active ? "N O W    P L A Y I N G" : "M U S I C", 13));
+        if (song == null)
+        {
+            left.Children.Add(Text("Your music", 42)); left.Children.Add(Btn("Add folder", PickFolder, "Primary")); left.Children.Add(Btn("Open file", OpenFile));
         }
-        var contents=new StackPanel();
-        var sidePanel=new Border{Style=(Style)FindResource("Glass"),Background=(Brush)FindResource("Deep"),Width=Math.Clamp(ActualWidth*.40,375,660),Padding=new(16),
-            HorizontalAlignment=HorizontalAlignment.Right,Child=new ScrollViewer{Content=contents,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
+        else
+        {
+            var side = Math.Clamp((ActualHeight - 420) * .80, 135, 350);
+            var album = library.Find(x => x.Type == Kind.Music && x.Items.Any(t => t.Key == song.Key)) ?? current;
+            var art = new Border
+            {
+                Width = side,
+                Height = side,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                CornerRadius = new(19),
+                Background = new ImageBrush(album == null ? fallback : Thumbnail(album)) { Stretch = Stretch.UniformToFill }
+            };
+            left.Children.Add(art);
+            var label = Text(active ? song.Label : song.Title, 28); label.TextTrimming = TextTrimming.CharacterEllipsis; label.MaxHeight = 42; left.Children.Add(label);
+            left.Children.Add(Text(song.Artist, 16));
+            if (active)
+            {
+                songTime = Text("", 13); songSeek = new Slider { IsMoveToPointEnabled = true, Width = 185 }; WireSeek(songSeek); left.Children.Add(Row(songSeek, songTime));
+                songPause = GlyphButton("\uE769", "Pause or play", () => player!.Pause());
+                left.Children.Add(Row(GlyphButton("\uE892", "Previous", () => Step(-1)), songPause, GlyphButton("\uE893", "Next", () => Step(1)), GlyphButton("\uE71A", "Stop", Stop),
+                    Btn(new[] { "Repeat off", "Repeat all", "Repeat one" }[player!.Repeat], () => { player.Repeat = (player.Repeat + 1) % 3; MusicPage(); })));
+                var volumeBar = new Slider { Maximum = 100, Value = volume, Width = 130 }; volumeBar.ValueChanged += (_, _) => SetVolume((int)volumeBar.Value);
+                left.Children.Add(Row(Text("Volume", 13), volumeBar, Btn("Save queue", () => ManualEditor(player.Queue.ToArray(), "My playlist"))));
+            }
+            else if (current != null) left.Children.Add(Row(Btn("Play", () => PlayShelf(current, song), "Primary"), Btn("Tracks", () => Details(current)), GlyphButton("\uE712", "More", () => More(current))));
+        }
+        var contents = new StackPanel();
+        var sidePanel = new Border
+        {
+            Style = (Style)FindResource("Glass"),
+            Background = (Brush)FindResource("Deep"),
+            Width = Math.Clamp(ActualWidth * .40, 375, 660),
+            Padding = new(16),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Child = new ScrollViewer { Content = contents, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
+        };
         Music.Children.Add(sidePanel);
-        if(savedSongs.Count>0)contents.Children.Add(Btn("Return to previous queue",()=>Start(savedSongs,songIndex)));
-        if(active){
-            contents.Children.Add(Text("Up next",22));
-            for(int n=player!.Index+1;n<player.Queue.Count;n++){
-                int i=n;var t=player.Queue[i];var b=Btn(t.Label,()=>Start(player.Queue,i));b.Width=sidePanel.Width-220;
-                contents.Children.Add(Row(b,GlyphButton("\uE70E","Move earlier",()=>{player.Move(i,i-1);MusicPage();}),
-                    GlyphButton("\uE70D","Move later",()=>{player.Move(i,i+1);MusicPage();}),
-                    GlyphButton("\uE711","Remove",()=>{player.Queue.RemoveAt(i);MusicPage();})));
+        if (savedSongs.Count > 0) contents.Children.Add(Btn("Return to previous queue", () => Start(savedSongs, songIndex)));
+        if (active)
+        {
+            contents.Children.Add(Text("Up next", 22));
+            for (int n = player!.Index + 1; n < player.Queue.Count; n++)
+            {
+                int i = n; var t = player.Queue[i]; var b = Btn(t.Label, () => Start(player.Queue, i)); b.Width = sidePanel.Width - 220;
+                contents.Children.Add(Row(b, GlyphButton("\uE70E", "Move earlier", () => { player.Move(i, i - 1); MusicPage(); }),
+                    GlyphButton("\uE70D", "Move later", () => { player.Move(i, i + 1); MusicPage(); }),
+                    GlyphButton("\uE711", "Remove", () => { player.Queue.RemoveAt(i); MusicPage(); })));
             }
         }
-        contents.Children.Add(Text("Albums & playlists",20));
-        foreach(var album in visible){
-            var b=Btn(album.Title,()=>{if(active)PlayShelf(album,album.Items[0]);else Select(album);});b.Width=sidePanel.Width-175;b.ContextMenu=MenuFor(album);
-            var row=Row(b);
-            if(active){
-                row.Children.Add(GlyphButton("\uE893","Play next",()=>{player!.Queue.InsertRange(player.Index+1,album.Items);MusicPage();}));
-                row.Children.Add(GlyphButton("\uE710","Append",()=>{player!.Queue.AddRange(album.Items);MusicPage();}));
+        contents.Children.Add(Text("Albums & playlists", 20));
+        foreach (var album in visible)
+        {
+            var b = Btn(album.Title, () => { if (active) PlayShelf(album, album.Items[0]); else Select(album); }); b.Width = sidePanel.Width - 175; b.ContextMenu = MenuFor(album);
+            var row = Row(b);
+            if (active)
+            {
+                row.Children.Add(GlyphButton("\uE893", "Play next", () => { player!.Queue.InsertRange(player.Index + 1, album.Items); MusicPage(); }));
+                row.Children.Add(GlyphButton("\uE710", "Append", () => { player!.Queue.AddRange(album.Items); MusicPage(); }));
             }
             contents.Children.Add(row);
         }
     }
-    void UpdateSong(Frame frame){
-        if(route!=3){
-            if(!Mini.IsVisible){
-                Mini.Margin=new(0,0,40,22);
-                Mini.Child=Row(GlyphButton("\uE768","Play or pause",()=>player?.Pause()),Btn(player!.Current!.Label,()=>Navigate(3)),GlyphButton("\uE71A","Stop",Stop));Mini.Visibility=Visible;
+    void UpdateSong(Frame frame)
+    {
+        if (route != 3)
+        {
+            if (!Mini.IsVisible)
+            {
+                Mini.Margin = new(0, 0, 40, 22);
+                Mini.Child = Row(GlyphButton("\uE768", "Play or pause", () => player?.Pause()), Btn(player!.Current!.Label, () => Navigate(3)), GlyphButton("\uE71A", "Stop", Stop)); Mini.Visibility = Visible;
             }
             return;
         }
-        if(songSeek==null||songSeek.IsMouseCaptureWithin)return;
-        songSeek.Maximum=Math.Max(1,frame.Length);songSeek.Value=Math.Max(0,frame.Time);
-        songTime!.Text=Clock(frame.Time)+" / "+Clock(frame.Length);
-        songPause!.Content=frame.Paused?"\uE768":"\uE769";
+        if (songSeek == null || songSeek.IsMouseCaptureWithin) return;
+        songSeek.Maximum = Math.Max(1, frame.Length); songSeek.Value = Math.Max(0, frame.Time);
+        songTime!.Text = Clock(frame.Time) + " / " + Clock(frame.Length);
+        songPause!.Content = frame.Paused ? "\uE768" : "\uE769";
     }
 }
-

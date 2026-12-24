@@ -1,7 +1,8 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup>
   <OutputType>WinExe</OutputType>
   <AssemblyName>Orpheus</AssemblyName>
+  <ApplicationIcon>../../assets/Orpheus.ico</ApplicationIcon>
   <TargetFramework>net10.0-windows</TargetFramework>
   <UseWPF>true</UseWPF>
   <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -12,6 +13,7 @@
   <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24"/>
   <ProjectReference Include="../Orpheus.Playback/Orpheus.Playback.csproj"/>
   <ProjectReference Include="../Orpheus.Infrastructure/Orpheus.Infrastructure.csproj"/>
+  <Content Include="../../THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest"/>
   <Resource Include="../../assets/Midnight.png" Link="Midnight.png"/>
  </ItemGroup>
 <ItemGroup Condition="'$(Smoke)'=='true'"><Compile Include="../../tests/DesktopSmoke.cs"/></ItemGroup></Project>
