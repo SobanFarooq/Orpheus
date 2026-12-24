@@ -63,7 +63,7 @@ public partial class MainWindow
         int cw = Math.Clamp((int)(h * ratio), 1, w), ch = Math.Clamp((int)(w / ratio), 1, h);
         var rect = new Int32Rect((int)(Math.Clamp(framing.X, 0, 1) * (w - cw)), (int)(Math.Clamp(framing.Y, 0, 1) * (h - ch)), cw, ch);
         Wall.Source = new CroppedBitmap(bitmap, rect); RefreshGlass();
-        Hero.HorizontalAlignment = framing.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        HeroFit.HorizontalAlignment = framing.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         Shade.RenderTransformOrigin = new(.5, .5); Shade.RenderTransform = new ScaleTransform(framing.Right ? -1 : 1, 1);
     }
     Identity HomeArt() => db.All<Identity>("home").GetValueOrDefault("backdrop") ?? new();

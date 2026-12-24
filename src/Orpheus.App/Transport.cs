@@ -8,6 +8,7 @@ public partial class MainWindow
     bool full, shown, muted, opening;
     WindowState before;
     long launch, started, lastMove, saved;
+    readonly DispatcherTimer idleTimer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromSeconds(5) };
     int volume = 75;
     Button pause = null!;
     Slider level = null!;
@@ -19,10 +20,11 @@ public partial class MainWindow
     static string Clock(long ms) => TimeSpan.FromMilliseconds(Math.Max(0, ms)).ToString(ms >= 3600000 ? @"h\:mm\:ss" : @"m\:ss");
     void SetupPlayback()
     {
+        System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage += PlayerMessage;
         engine = Task.Run(() => new VlcEngine(status => decoder = status));
         if (int.TryParse(prefs.GetValueOrDefault("volume"), out var v)) volume = v;
         TopBar.Children.Add(GlyphButton("\uE72B", "Back to library", Stop));
-        now = Text("", 15); now.VerticalAlignment = VerticalAlignment.Center; now.Margin = new(8, 0, 24, 0); now.MaxWidth = 640; now.TextWrapping = TextWrapping.NoWrap; now.TextTrimming = TextTrimming.CharacterEllipsis; TopBar.Children.Add(now);
+        now = Text("", 15); now.VerticalAlignment = VerticalAlignment.Center; now.Margin = new(8, 0, 24, 0); now.MaxWidth = Math.Max(300, ActualWidth - 210); now.TextWrapping = TextWrapping.Wrap; Overlay.SizeChanged += (_, _) => now.MaxWidth = Math.Max(300, Overlay.ActualWidth - 210); TopBar.Children.Add(now);
         void Add(string glyph, string name, Action action) => Transport.Children.Add(GlyphButton(glyph, name, action));
         Add("\uE892", "Previous", () => Step(-1)); Add("\uE7A7", "Back 10 seconds", () => Seek(-10000));
         pause = GlyphButton("\uE769", "Play or pause", Toggle); Transport.Children.Add(pause);
@@ -33,6 +35,14 @@ public partial class MainWindow
         Add("\uE8D6", "Audio tracks", () => Picker(true)); Add("\uE7F0", "Subtitles", () => Picker(false));
         Add("\uE916", "Speed", Speed); Add("\uE740", "Fullscreen", Fullscreen); Add("\uE91B", "Fit, fill or zoom (Z)", CycleFraming);
         WireSeek(Timeline);
+        idleTimer.Tick += (_, _) =>
+        {
+            if (!Video.IsVisible || closingLayer) { idleTimer.Stop(); return; }
+            if (JumpBox.IsVisible || Overlay.IsMouseCaptureWithin || picker != null) return;
+            HideControls();
+        };
+        Overlay.PreviewMouseDown += (_, _) => Reveal();
+        Overlay.PreviewMouseUp += (_, _) => Reveal();
         timer.Tick += (_, _) => Tick(); timer.Start();
     }
     void WireSeek(Slider s)
@@ -58,13 +68,13 @@ public partial class MainWindow
         shown = false;
         if (!t.Audio)
         {
-            Video.Visibility = Visible; Browse.IsEnabled = false; _ = Dispatcher.InvokeAsync(() => Overlay.Focus(), DispatcherPriority.Loaded);
+            EnterVideo();
             Cover.Background = new ImageBrush(Wall.Source) { Stretch = Stretch.UniformToFill }; Cover.BeginAnimation(OpacityProperty, null); Cover.Opacity = 1;
             now.Text = "Opening    /    " + t.Caption; Reveal();
         }
         else
         {
-            if (full) Fullscreen(); Video.Visibility = Collapsed; Browse.IsEnabled = true;
+            ExitVideo();
         }
         try
         {
@@ -73,7 +83,7 @@ public partial class MainWindow
             {
                 await Dispatcher.Yield(DispatcherPriority.Loaded);
                 if (ticket != launch || !ready) return;
-                Video.ApplyTemplate(); Video.UpdateLayout();
+                Video.ApplyTemplate(); Video.UpdateLayout(); BindLayer();
                 var host = Video.Template.FindName("PART_PlayerHost", Video) as System.Windows.Interop.HwndHost;
                 native.Surface = host?.Handle ?? 0;
             }
@@ -97,8 +107,10 @@ public partial class MainWindow
         {
             int i = player.Index; var q = player.Queue;
             player.Stop(true);
-            if (t.Audio && player.Repeat == 2) { Start(q, i, true); return; }
-            if (i + 1 >= q.Count) { if (t.Audio && player.Repeat == 1) Start(q, 0, true); else Stop(); return; }
+            int repeatMode = t.Audio ? player.Repeat : videoRepeat;
+            if (!t.Audio && randomVideo && q.Count > 1 && repeatMode != 2) { Start(q, (i + Random.Shared.Next(1, q.Count)) % q.Count, true); return; }
+            if (repeatMode == 2) { Start(q, i, true); return; }
+            if (i + 1 >= q.Count) { if (repeatMode == 1) Start(q, 0, true); else Stop(); return; }
             if (t.Season >= 0 && current?.Type == Kind.Series) { Stop(); UpNext(q, i + 1, QueuePolicy.Gap(t, q[i + 1])); }
             else Start(q, i + 1, true);
             return;
@@ -115,7 +127,7 @@ public partial class MainWindow
         }
         if (!shown && f.Ready)
         {
-            shown = true; if (full) ApplyFraming(); player.Volume(muted ? 0 : volume); now.Text = t.Season >= 0 ? t.Title + "    /    " + t.Caption : t.Caption;
+            shown = true; if (full) ApplyFraming(); player.Volume(muted ? 0 : volume); playingTitle = t.Season >= 0 ? t.Title + "    /    " + t.Caption : t.Label; now.Text = playingTitle;
             Animate(Cover, OpacityProperty, 1, 0, 430); Reveal();
         }
         if (shown && time - saved >= 5000 && f.Playing) { player.Record(f); saved = time; }
@@ -126,11 +138,7 @@ public partial class MainWindow
             Elapsed.Text = Clock(f.Time); Remaining.Text = "−" + Clock(f.Length - f.Time);
         }
         pause.Content = f.Paused ? "\uE768" : "\uE769";
-        if (shown && f.Playing && time - lastMove > 2600 && !Chrome.IsMouseOver && !Chrome.IsKeyboardFocusWithin && Mouse.Captured == null)
-        {
-            Chrome.Visibility = Collapsed; Overlay.Cursor = Cursors.None;
-        }
-        if (f.Paused) Reveal();
+
     }
     void UpNext(List<Track> queue, int i, bool gap)
     {
@@ -155,21 +163,22 @@ public partial class MainWindow
     void Stop()
     {
         launch++; opening = false; player?.Stop(); nextTimer.Stop();
-        if (full) Fullscreen(); Video.Visibility = Collapsed; Browse.IsEnabled = true; Mini.Visibility = Collapsed;
+        ExitVideo(); Mini.Visibility = Collapsed;
         Refresh(); Animate(Browse, OpacityProperty, .45, 1, 450);
         if (Actions.Children.Count > 0 && Stage.IsVisible) Actions.Children[0].Focus();
     }
     void Shutdown()
     {
-        launch++; timer.Stop(); nextTimer.Stop(); player?.Stop(); menu.Close();
+        System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage -= PlayerMessage;
+        launch++; idleTimer.Stop(); timer.Stop(); nextTimer.Stop(); player?.Stop(); menu.Close();
         if (engine.IsCompletedSuccessfully) engine.Result.Dispose();
         else _ = engine.ContinueWith(t => t.Result.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
     }
     void Toggle() { player?.Pause(); Reveal(); if (Video.IsVisible) Overlay.Focus(); }
-    void Reveal() { lastMove = Environment.TickCount64; Chrome.Visibility = Visible; Overlay.Cursor = Cursors.Arrow; }
+    void Reveal() { if (closingLayer || !Video.IsVisible) return; lastMove = Environment.TickCount64; idleTimer.Stop(); idleTimer.Start(); Chrome.Visibility = Visible; Overlay.Cursor = Cursors.Arrow; }
     Point pointer;
     void Wake(object s, MouseEventArgs e) { var p = e.GetPosition(Overlay); if ((p - pointer).Length > 4) { pointer = p; Reveal(); } }
-    void VideoClick(object s, MouseButtonEventArgs e) { if (Chrome.IsMouseOver) return; if (e.ClickCount == 2) Fullscreen(); else Reveal(); }
+    void VideoClick(object s, MouseButtonEventArgs e) { if (Chrome.IsMouseOver || JumpBox.IsMouseOver) return; if (e.ClickCount == 2) Fullscreen(); else Reveal(); }
     void Seek(long offset) { if (player != null) player.Seek(player.Read().Time + offset); Reveal(); }
     void Mute() { muted = !muted; player?.Volume(muted ? 0 : volume); Reveal(); }
     void SetVolume(int value) { muted = false; volume = Math.Clamp(value, 0, 100); player?.Volume(volume); level.Value = volume; Save("volume", volume.ToString()); }
@@ -189,20 +198,21 @@ public partial class MainWindow
                 if (d.ShowDialog() == true) player.Subtitle(d.FileName);
             }; menu.Items.Add(add);
         }
-        if (menu.Items.Count > 0) menu.IsOpen = true;
+        if (menu.Items.Count > 0) ShowPicker(menu);
     }
     void Speed()
     {
         var menu = new ContextMenu { PlacementTarget = Chrome };
         foreach (float rate in new[] { .5f, .75f, 1f, 1.25f, 1.5f, 2f })
         {
-            var item = new MenuItem { Header = rate + " ×" }; item.Click += (_, _) => player?.Speed(rate); menu.Items.Add(item);
+            var item = new MenuItem { Header = rate + " ×" }; item.Click += (_, _) => ChangeRate(rate); menu.Items.Add(item);
         }
-        menu.IsOpen = true;
+        ShowPicker(menu);
     }
     void Keys(object s, KeyEventArgs e)
     {
         if (e.Handled) return;
+        if (Video.IsVisible) { e.Handled = PlayerKey(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers, e.IsRepeat); return; }
         if (e.Key == Key.Escape) { GoBack(); e.Handled = true; return; }
         if (Modal.IsVisible) return;
         if (!Video.IsVisible && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
@@ -215,22 +225,6 @@ public partial class MainWindow
         if (e.Key == Key.MediaNextTrack) Step(1);
         else if (e.Key == Key.MediaPreviousTrack) Step(-1);
         else if (e.Key == Key.MediaPlayPause || e.Key == Key.Space && player?.Current != null) Toggle();
-        else if (Video.IsVisible)
-        {
-            switch (e.Key)
-            {
-                case Key.Z: CycleFraming(); break;
-                case Key.F: Fullscreen(); break;
-                case Key.M: Mute(); break;
-                case Key.A: Picker(true); break;
-                case Key.C: Picker(false); break;
-                case Key.Left: Seek(-10000); break;
-                case Key.Right: Seek(10000); break;
-                case Key.Up: SetVolume(volume + 5); break;
-                case Key.Down: SetVolume(volume - 5); break;
-                default: return;
-            }
-        }
         else if (e.Key == Key.Left || e.Key == Key.Right) Move(e.Key == Key.Left ? -1 : 1);
         else if (e.Key == Key.Enter && current != null && Keyboard.FocusedElement is not Button) PlayShelf(current, selected!);
         else return;

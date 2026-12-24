@@ -2,8 +2,14 @@
 <SolidColorBrush x:Key="Accent" Color="#BCD2FF"/>
 <SolidColorBrush x:Key="Muted" Color="#C0C8D5"/>
 <SolidColorBrush x:Key="Tint" Color="#7730394E"/>
-<SolidColorBrush x:Key="Deep" Color="#F4161B28"/>
-<LinearGradientBrush x:Key="Edge" StartPoint="0,0" EndPoint=".28,1"><GradientStop Color="#65FFFFFF"/><GradientStop Color="#18FFFFFF" Offset=".57"/><GradientStop Color="#38FFFFFF" Offset="1"/></LinearGradientBrush>
+<SolidColorBrush x:Key="Deep" Color="#DB141F30"/>
+<LinearGradientBrush x:Key="Edge" StartPoint="0,0" EndPoint=".28,1"><GradientStop Color="#CBFFFFFF"/><GradientStop Color="#38E8F3FF" Offset=".57"/><GradientStop Color="#85D0E9FF" Offset="1"/></LinearGradientBrush>
+<LinearGradientBrush x:Key="Lens" StartPoint=".15,0" EndPoint=".55,1">
+ <GradientStop Color="#56F6FCFF"/><GradientStop Color="#16CEE4FF" Offset=".44"/><GradientStop Color="#0CD3E0FF" Offset=".7"/><GradientStop Color="#38ECF7FF" Offset="1"/>
+</LinearGradientBrush>
+<LinearGradientBrush x:Key="VideoGlass" StartPoint="0,0" EndPoint=".04,1">
+ <GradientStop Color="#B1506980"/><GradientStop Color="#AF1B324A" Offset=".52"/><GradientStop Color="#BB172C42" Offset=".86"/><GradientStop Color="#BC304459" Offset="1"/>
+</LinearGradientBrush>
 <Style x:Key="Glass" TargetType="Border"><Setter Property="Background" Value="{DynamicResource Tint}"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="26"/></Style>
 <Style TargetType="Button">
  <Setter Property="Foreground" Value="#F5F7FA"/><Setter Property="Background" Value="{DynamicResource Tint}"/>
@@ -13,21 +19,35 @@
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
  <Border x:Name="Body" CornerRadius="25" Background="{TemplateBinding Background}" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" RenderTransformOrigin=".5,.5">
  <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
- <Grid><Border x:Name="Glow" CornerRadius="24" Background="#26FFFFFF" Opacity="0"/>
+ <Grid><Border x:Name="Lens" Background="{StaticResource Lens}" BorderThickness="1" BorderBrush="#27D0E8FF" CornerRadius="24" IsHitTestVisible="False"/>
+ <Border x:Name="Glow" CornerRadius="24" Opacity="0"><Border.Background><RadialGradientBrush RadiusX=".8" RadiusY="1.2"><GradientStop Color="#5AF3FDFF"/><GradientStop Color="#08C6E6FF" Offset="1"/></RadialGradientBrush></Border.Background></Border>
  <ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" Margin="{TemplateBinding Padding}"/></Grid></Border>
  <ControlTemplate.Triggers>
  <Trigger Property="IsMouseOver" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
  <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18"/></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger>
+ <Trigger Property="Tag" Value="Image"><Setter TargetName="Lens" Property="Visibility" Value="Collapsed"/></Trigger>
  <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Body" Property="BorderBrush" Value="White"/></Trigger>
  <Trigger Property="IsPressed" Value="True"><Setter TargetName="Body" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX=".975" ScaleY=".975"/></Setter.Value></Setter></Trigger>
  <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value=".4"/></Trigger>
  </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
 </Style>
-<Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="#F5F7FA"/><Setter Property="Foreground" Value="#0A0E17"/><Setter Property="Padding" Value="26,0"/><Setter Property="Height" Value="50"/><Setter Property="FontSize" Value="16"/></Style>
-<Style x:Key="Icon" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/><Setter Property="FontSize" Value="19"/><Setter Property="Padding" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+<Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="#C5E6F1FF"/><Setter Property="Foreground" Value="#06101D"/><Setter Property="Padding" Value="26,0"/><Setter Property="Height" Value="50"/><Setter Property="FontSize" Value="16"/></Style>
+<Style x:Key="Icon" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/><Setter Property="FontSize" Value="19"/><Setter Property="Padding" Value="0"/><Setter Property="Background" Value="#2415253A"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/></Style>
 <Style TargetType="TextBox"><Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#401D2537"/><Setter Property="BorderBrush" Value="#45FFFFFF"/><Setter Property="CaretBrush" Value="White"/><Setter Property="Padding" Value="10,7"/><Setter Property="FontSize" Value="15"/><Setter Property="Margin" Value="2,6"/></Style>
 <Style TargetType="CheckBox"><Setter Property="Foreground" Value="White"/><Setter Property="Margin" Value="6,10"/></Style>
-<Style TargetType="Slider"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="6,10"/></Style>
+<Style TargetType="Slider">
+ <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="8,8"/><Setter Property="Height" Value="24"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+  <Grid Background="Transparent">
+   <Border Height="5" Background="#A0061324" CornerRadius="3" BorderBrush="#35FFFFFF" BorderThickness=".7"/>
+   <Track x:Name="PART_Track">
+    <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Grid Background="Transparent"><Border Height="4" CornerRadius="2" Background="#F4F9FF"/></Grid></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+    <Track.Thumb><Thumb Width="16" Height="16"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="{DynamicResource Accent}" Stroke="White" StrokeThickness="1.7"><Ellipse.Effect><DropShadowEffect Opacity=".5" ShadowDepth="1" BlurRadius="4"/></Ellipse.Effect></Ellipse></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+    <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Opacity="0"/></Track.IncreaseRepeatButton>
+   </Track>
+  </Grid>
+ </ControlTemplate></Setter.Value></Setter>
+</Style>
 <Style x:Key="TypePicker" TargetType="ListBox">
  <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
  <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></Setter.Value></Setter>

@@ -19,3 +19,7 @@ dotnet build src/Orpheus.App -c Release -p:Smoke=true
 
 Wait for Done in result.txt. Run twice to inspect persisted history. The harness calls real application handlers, scans, opens VLC and renders WPF surfaces. The overlay PNG captures just the transparent WPF layer, excluding native video. These are development checks, not a substitute for verifying composited motion, sound, HDR, high DPI, hardware switching, minimize/restore or a long playback session. Keep the normal publish free of the smoke property.
 
+
+## Overlay regression
+
+The foreground window belongs to VideoView and can remain visible if only its host is collapsed. ExitVideo now hides the window explicitly, disables the overlay and releases input capture. The harness posts key messages to that foreground handle, checks the five-second timer with button focus and invokes Back through the real control. It opens Settings after each return and ends by invoking Close. This is application-level Windows testing, without a human driving the physical keyboard. Test runs also search for Suits and The Matrix in Artwork Studio using synthetic local tracks. The images use those queries for verification only.

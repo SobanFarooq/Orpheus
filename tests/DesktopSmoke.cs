@@ -2,6 +2,8 @@
 public partial class MainWindow
 {
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool PostMessageW(nint hwnd,uint msg,nint wp,nint lp);
     async partial void TestDesktop(){
         var output=Environment.GetEnvironmentVariable("ORPHEUS_CHECK");
         var samples=Environment.GetEnvironmentVariable("ORPHEUS_SAMPLES");
@@ -30,14 +32,36 @@ public partial class MainWindow
                 for(int j=0;j<50&&!shown;j++)await Task.Delay(180);
                 await Task.Delay(950);
                 Log("Home opened "+player?.Read()+" menu gain "+menu.Volume);
-                GoBack();await Task.Delay(300);
+                if(attempt==0){
+                    var hwnd=new System.Windows.Interop.WindowInteropHelper(videoLayer!).Handle;
+                    void KeyPress(int code){PostMessageW(hwnd,0x100,code,1);PostMessageW(hwnd,0x101,code,1);}
+                    KeyPress(32);await Task.Delay(550);Log($"Space paused {player?.Read().Paused}");
+                    pause.Focus();Reveal();await Task.Delay(5350);Log($"5s hidden {!Chrome.IsVisible} idle={Environment.TickCount64-lastMove}ms capture={Overlay.IsMouseCaptureWithin}");
+                    KeyPress(32);for(int wait=0;wait<24&&player?.Read().Playing!=true;wait++)await Task.Delay(100);Log($"Space resumed {player?.Read().Playing}");
+                    PlayerKey(Key.T,ModifierKeys.Control,false);JumpTime.Text="00:00:13";PlayerKey(Key.Return,ModifierKeys.None,false);
+                    await Task.Delay(700);Log("Jump clock "+player?.Read().Time);
+                    KeyPress(70);await Task.Delay(550);Log($"F fullscreen {full}");KeyPress(27);await Task.Delay(450);
+                }
+                ((Button)TopBar.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Task.Delay(350);
+                Log($"Back layer hidden {videoLayer?.IsVisible==false}, overlay hit disabled {!Overlay.IsHitTestVisible}, Home enabled {Browse.IsEnabled}, Close enabled {Commands.Children[2].IsEnabled}");
+                ((Button)Routes.Children[6]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Log("Settings after Back "+Modal.IsVisible);Dismiss();
             }
             await Capture(library.Count==0?"startup":"restart");
             Log("Restart history "+history.Values.MaxBy(p=>p.Position));
             Import(samples);await Capture("import");Dismiss();
             await Rescan(new(samples,"Demo",Kind.Mixed));
             var x=library.First(a=>a.Type==Kind.Series);
-            Select(x);await Capture("home");Details(x);await Capture("episodes");Dismiss();
+            Select(x);await Capture("home");
+            Select(x with{Info=x.Info with{Alias="A very long title spanning several lines • A journey through the streets of Manhattan and the extraordinary people who live there"}},false);
+            await Capture("long");Select(x);Details(x);await Capture("episodes");Dismiss();
+            foreach(var (name,kind) in new[]{("Suits",Kind.Series),("The Matrix",Kind.Movies)}){
+                var fixture=x with{Info=new Identity(Alias:name),Type=kind};
+                Studio(fixture);
+                for(int n=0;n<120&&Panel.Children.OfType<TextBlock>().Any(t=>t.Text.Contains("Searching"));n++)await Task.Delay(250);
+                Log(name+" "+string.Join(", ",Panel.Children.OfType<TextBlock>().Select(t=>t.Text)));
+                await Capture(kind==Kind.Series?"shows":"films");Dismiss();
+            }
             Studio(x);await Task.Delay(2300);await Capture("studio");
             Log("Catalog "+string.Join(",",Panel.Children.OfType<WrapPanel>().Select(w=>w.Children.Count)));
             Modal.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=UIElement.MouseLeftButtonDownEvent});
@@ -76,7 +100,7 @@ public partial class MainWindow
             Log($"Menu restored {menu.Position.TotalSeconds} gain {menu.Volume}");
             var wide=Path.Combine(Path.GetDirectoryName(samples)!,"wide.mp4");
             if(File.Exists(wide)){
-                await OpenPaths([wide]);await Task.Delay(1800);
+                var wideInfo=new FileInfo(wide);Start([Names.Parse(wide,Kind.Mixed,wideInfo.Length,wideInfo.LastWriteTimeUtc.Ticks)],0,true);await Task.Delay(1800);
                 Fullscreen();await Task.Delay(550);
                 Log($"Wide {engine.Result.Width}×{engine.Result.Height} crop {engine.Result.Crop} {player!.Read()}");
                 CycleFraming();await Task.Delay(2100);Log("Zoom playing "+player!.Read());
@@ -84,6 +108,6 @@ public partial class MainWindow
             }
             Log("Done");
         }catch(Exception ex){Log(ex.ToString());}
-        Close();
+        ((Button)Commands.Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 }

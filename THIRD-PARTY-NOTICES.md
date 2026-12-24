@@ -19,3 +19,5 @@ The Midnight background was generated for this project. Segoe fonts are supplied
 - [Photo 1518391846015-55a9cc003b25](https://images.unsplash.com/photo-1518391846015-55a9cc003b25)
 - [Photo 1519608487953-e999c86e7455](https://images.unsplash.com/photo-1519608487953-e999c86e7455)
 - [Photo 1519681393784-d120267933ba](https://images.unsplash.com/photo-1519681393784-d120267933ba)
+
+Online artwork is retrieved on demand. Series data and pictures come from [TVmaze](https://www.tvmaze.com/api) under its [CC BY-SA terms](https://creativecommons.org/licenses/by-sa/4.0/). Movie titles come from [Cinemeta](https://v3-cinemeta.strem.io/manifest.json) and images from [MetaHub](https://images.metahub.space/). Rights in individual studio images remain with their owners. Cached files are local to the profile and excluded from the release.

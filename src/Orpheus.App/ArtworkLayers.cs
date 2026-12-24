@@ -17,15 +17,25 @@ public partial class MainWindow
             var sample = new Image { Source = Wall.Source, Width = w, Height = h, Stretch = Stretch.Fill, Effect = new BlurEffect { Radius = 8 } };
             sample.Measure(new Size(w, h)); sample.Arrange(new Rect(0, 0, w, h));
             var buffer = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); buffer.Render(sample); buffer.Freeze(); frosted = buffer;
-            GlassAt(Rail); GlassAt(Capsule);
+            GlassAt(Rail); GlassAt(Capsule); GlassAt(Sheet); GlassAt(Mini);
+            foreach (var button in Actions.Children.OfType<Button>().Skip(1)) GlassAt(button);
+            foreach (var panel in Music.Children.OfType<Border>()) GlassAt(panel);
             if (route == 3) Diffuse.Source = frosted;
         };
         Capsule.SizeChanged += (_, _) => GlassAt(Capsule);
     }
     void RefreshGlass() { glassTimer.Stop(); glassTimer.Start(); }
-    void GlassAt(Border target)
+    void Shine(object sender, MouseEventArgs e)
+    {
+        if (Reduced || sender is not Button b || b.Template?.FindName("Glow", b) is not Border spot || spot.Background is not RadialGradientBrush brush) return;
+        var point = e.GetPosition(b);
+        if (brush.IsFrozen) spot.Background = brush = brush.Clone();
+        brush.Center = brush.GradientOrigin = new Point(point.X / Math.Max(1, b.ActualWidth), point.Y / Math.Max(1, b.ActualHeight));
+    }
+    void GlassAt(FrameworkElement target)
     {
         if (frosted == null || target.ActualWidth <= 0 || target.ActualHeight <= 0 || !target.IsVisible) return;
+        if (!target.IsArrangeValid) return;
         var point = target.TranslatePoint(new(), Root);
         var region = new Rect(point.X / ActualWidth, point.Y / ActualHeight, target.ActualWidth / ActualWidth, target.ActualHeight / ActualHeight);
         var group = new DrawingGroup();
@@ -33,10 +43,13 @@ public partial class MainWindow
         {
             var rect = new Rect(0, 0, 1, 1);
             dc.DrawRectangle(new ImageBrush(frosted) { Viewbox = region, Stretch = Stretch.Fill }, null, rect);
-            dc.DrawRectangle((Brush)FindResource("Tint"), null, rect);
-            dc.DrawRectangle(new LinearGradientBrush(Color.FromArgb(17, 255, 255, 255), Color.FromArgb(45, 0, 0, 0), 85), null, rect);
+            var tint = ((SolidColorBrush)FindResource("Tint")).Color;
+            bool deep = target == Sheet || target.Parent == Music;
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)Math.Min(255, tint.A + (deep ? 64 : 12)), deep ? (byte)16 : (byte)26, deep ? (byte)32 : (byte)46, deep ? (byte)53 : (byte)69)), null, rect);
+            dc.DrawRectangle(new LinearGradientBrush(Color.FromArgb(deep ? (byte)25 : (byte)57, 220, 240, 255), Color.FromArgb(35, 0, 8, 25), 74), null, rect);
         }
-        target.Background = new DrawingBrush(group);
+        if (target is Border b) b.Background = new DrawingBrush(group);
+        else if (target is Button button) button.Background = new DrawingBrush(group);
     }
     readonly SemaphoreSlim extraction = new(2);
     readonly Dictionary<string, BitmapSource> frames = [];

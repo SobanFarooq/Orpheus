@@ -56,7 +56,7 @@ public partial class MainWindow : Window
             await OpenPaths(Environment.GetCommandLineArgs().Skip(1).ToArray());
             WatchSources(true); TestDesktop();
         };
-        Closed += (_, _) => { ready = false; sheetWork.Cancel(); scan?.Cancel(); foreach (var w in watchers) w.Dispose(); tilesWork.Cancel(); glassTimer.Stop(); decode.Cancel(); Shutdown(); };
+        Closed += (_, _) => { ready = false; sheetWork.Cancel(); pictures.Dispose(); scan?.Cancel(); foreach (var w in watchers) w.Dispose(); tilesWork.Cancel(); glassTimer.Stop(); decode.Cancel(); Shutdown(); };
     }
     void Save(string key, string value) { prefs[key] = value; db.Set("prefs", key, value); }
     void Minimize(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -73,10 +73,10 @@ public partial class MainWindow : Window
     DoubleAnimation Motion(double from, double to, int ms) => new(from, to, TimeSpan.FromMilliseconds(Reduced ? 1 : ms)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
     Button Btn(string label, Action action, string? style = null)
     {
-        var b = new Button { Content = label };
+        var b = new Button { Content = label.Length > 22 ? new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, Margin = new(0, 4, 0, 4) } : label };
         if (style != null) b.Style = (Style)FindResource(style);
         AutomationProperties.SetName(b, label); AutomationProperties.SetAutomationId(b, label.Replace(" ", ""));
-        b.Click += (_, _) => action();
+        b.MouseMove += Shine; b.Click += (_, _) => action();
         return b;
     }
     Button GlyphButton(string glyph, string title, Action action)
@@ -103,7 +103,7 @@ public partial class MainWindow : Window
         if (!Modal.IsVisible) restoreFocus = Keyboard.FocusedElement;
         sheetWork.Cancel(); sheetWork = new();
         Toast.Visibility = Collapsed; Panel.Children.Clear(); Footer.Children.Clear(); SheetTitle.Text = title; Scroll.ScrollToTop();
-        Sheet.Width = Math.Min(560, ActualWidth * .58); Modal.Visibility = Visible; Browse.IsHitTestVisible = false; KeyboardNavigation.SetTabNavigation(Browse, KeyboardNavigationMode.None);
+        RefreshGlass(); Sheet.Width = Math.Min(560, ActualWidth * .58); Modal.Visibility = Visible; Browse.IsHitTestVisible = false; KeyboardNavigation.SetTabNavigation(Browse, KeyboardNavigationMode.None);
         Sheet.RenderTransform = new TranslateTransform(); Animate((TranslateTransform)Sheet.RenderTransform, TranslateTransform.YProperty, 20, 0, 320);
         Animate(Sheet, OpacityProperty, 0, 1, 260);
         Dispatcher.InvokeAsync(() => Sheet.MoveFocus(new(FocusNavigationDirection.First)), DispatcherPriority.Loaded);
@@ -170,7 +170,7 @@ public partial class MainWindow : Window
         Diffuse.Visibility = route == 3 ? Visible : Collapsed; Stage.Visibility = route == 3 ? Collapsed : Visible; Music.Visibility = route == 3 ? Visible : Collapsed;
         SetArt(x?.Info ?? HomeArt(), selected?.Cover);
         if (route == 3) { MusicPage(); return; }
-        DataContext = HomeModel.Create(x, selected, routes[route], Search.Text, library.Count);
+        DataContext = HomeModel.Create(x, selected, routes[route], Search.Text, library.Count); FitHeading();
         Actions.Children.Clear();
         Heading.ContextMenu = null; Episode.Visibility = Watch.Visibility = Collapsed;
         if (x == null)
@@ -200,18 +200,25 @@ public partial class MainWindow : Window
         Strip.Visibility = visible.Count > 0 ? Visible : Collapsed;
         Section.Text = route == 0 ? (Search.Text != "" ? "Search results" : "Your library") : routes[route];
         Arrows.Visibility = visible.Count > 1 ? Visible : Collapsed;
-        Animate(Hero, OpacityProperty, .45, 1, 260); DrawTiles();
+        Animate(Hero, OpacityProperty, .45, 1, 260); DrawTiles(); RefreshGlass();
     }
     Button Primary(string glyph, string name, Action action)
     {
         var b = Btn(name, action, "Primary"); b.Content = Row(new TextBlock { Text = glyph, FontFamily = new("Segoe MDL2 Assets"), VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 10, 0) }, new TextBlock { Text = name }); return b;
+    }
+    void FitHeading()
+    {
+        var title = (DataContext as HomeModel)?.Title ?? "";
+        double estimate = Math.Sqrt(1.35 * Hero.Width * Math.Max(110, ActualHeight * .23) / Math.Max(1, title.Length));
+        Heading.FontSize = Math.Min(ActualHeight < 690 ? 48 : Math.Clamp(ActualWidth * .055, 54, 88), Math.Max(19, estimate));
+        Heading.LineHeight = Heading.FontSize * 1.16;
     }
     void LayoutHome()
     {
         bool small = ActualHeight < 690;
         Stage.Margin = new(Math.Max(115, ActualWidth * .115), 78, 44, small ? 15 : 30);
         Hero.Width = Math.Max(425, ActualWidth * .43); Heading.FontSize = small ? 48 : Math.Clamp(ActualWidth * .055, 54, 88);
-        Heading.LineHeight = Heading.FontSize * 1.1; Heading.MaxHeight = Heading.LineHeight * (small ? 1 : 2) + 2;
+        Heading.LineHeight = Heading.FontSize * 1.1; Heading.MaxHeight = double.PositiveInfinity; FitHeading();
         Summary.MaxHeight = small ? 26 : 52; Frame(); DrawTiles();
     }
     void DrawTiles()
@@ -229,9 +236,9 @@ public partial class MainWindow : Window
             {
                 CornerRadius = new(12),
                 Background = new LinearGradientBrush(Colors.Transparent, Color.FromArgb(235, 4, 7, 15), 90),
-                Child = new TextBlock { Text = item.Title, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(12, 8, 12, 8) }
+                Child = new Viewbox { StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(11, 6, 11, 7), Child = new TextBlock { Text = item.Title, Width = width - 28, TextWrapping = TextWrapping.Wrap, FontSize = 15 } }
             };
-            b.Content = surface; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Stretch;
+            b.Tag = "Image"; b.ToolTip = item.Title; b.Content = surface; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Stretch;
             b.Opacity = active ? 1 : .74; b.ContextMenu = MenuFor(item); b.RenderTransformOrigin = new(.5, .5);
             var scale = new ScaleTransform(); b.RenderTransform = scale;
             void Lift(double v) { Animate(scale, ScaleTransform.ScaleXProperty, scale.ScaleX, v, 220); Animate(scale, ScaleTransform.ScaleYProperty, scale.ScaleY, v, 220); }

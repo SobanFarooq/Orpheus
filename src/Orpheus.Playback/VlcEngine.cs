@@ -94,7 +94,7 @@ public sealed class VlcEngine : IPlaybackEngine
         {
             if (Interlocked.Read(ref requested) != id) return;
             Release();
-            session = id; started = false; audio = file.Audio; nextTracks = 0;
+            session = id; lastSubtitle = -1; started = false; audio = file.Audio; nextTracks = 0;
             Width = Height = 0; Crop = null;
             if (!File.Exists(file.Path)) throw new FileNotFoundException();
             media = new(lib, file.Path, FromType.FromPath);
@@ -125,6 +125,28 @@ public sealed class VlcEngine : IPlaybackEngine
     public void Subtitle(string path) => Send(p => { p.AddSlave(MediaSlaveType.Subtitle, new Uri(path).AbsoluteUri, true); nextTracks = 0; });
     public (int, string)[] Tracks(bool audio) => audio ? audioTracks : subtitles;
     public void Choose(bool audio, int id) => Send(p => { if (audio) p.SetAudioTrack(id); else p.SetSpu(id); });
+    int lastSubtitle = -1;
+    public void CycleTrack(bool audio, int direction) => Send(p =>
+    {
+        var tracks = audio ? audioTracks : subtitles;
+        if (tracks.Length == 0) return;
+        int current = audio ? p.AudioTrack : p.Spu;
+        int index = Array.FindIndex(tracks, t => t.Id == current);
+        int id = tracks[(index + direction + tracks.Length) % tracks.Length].Id;
+        if (audio) { p.SetAudioTrack(id); return; }
+        if (direction == 0)
+        {
+            if (current >= 0) { lastSubtitle = current; id = -1; }
+            else id = tracks.Any(t => t.Id == lastSubtitle && lastSubtitle >= 0) ? lastSubtitle : tracks.FirstOrDefault(t => t.Id >= 0).Id;
+        }
+        p.SetSpu(id);
+    });
+    public void Aspect(string ratio) => Send(p => p.AspectRatio = ratio.Replace("2.21:1", "221:100").Replace("2.35:1", "235:100").Replace("2.39:1", "239:100"));
+    public void Chapter(bool forward) => Send(p => { if (forward) p.NextChapter(); else p.PreviousChapter(); });
+    public void Snapshot(string path) => Send(p => p.TakeSnapshot(0, path, 0, 0));
+    public void NextFrame() => Send(p => p.NextFrame());
+    public void Delay(bool audio, long delta) => Send(p => { if (audio) p.SetAudioDelay(p.AudioDelay + delta); else p.SetSpuDelay(p.SpuDelay + delta); });
+    public void Deinterlace(bool on) => Send(p => p.SetDeinterlace(on ? "yadif" : null));
     public void SetCrop(string? value, float scale = 0) => Send(p =>
     {
         p.CropGeometry = value ?? "";

@@ -68,7 +68,7 @@ public partial class MainWindow
                 Background = new ImageBrush(album == null ? fallback : Thumbnail(album)) { Stretch = Stretch.UniformToFill }
             };
             left.Children.Add(art);
-            var label = Text(active ? song.Label : song.Title, 28); label.TextTrimming = TextTrimming.CharacterEllipsis; label.MaxHeight = 42; left.Children.Add(label);
+            var label = Text(active ? song.Label : song.Title, 28); label.Width = left.Width - 18; left.Children.Add(new Viewbox { StretchDirection = StretchDirection.DownOnly, MaxHeight = 84, HorizontalAlignment = HorizontalAlignment.Left, Child = label });
             left.Children.Add(Text(song.Artist, 16));
             if (active)
             {

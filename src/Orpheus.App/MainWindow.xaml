@@ -27,15 +27,15 @@
   </Border>
   <Grid x:Name="Stage" Margin="140,84,48,30">
    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <StackPanel x:Name="Hero" VerticalAlignment="Center" HorizontalAlignment="Left" Width="510">
+   <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" x:Name="HeroFit"><StackPanel x:Name="Hero" VerticalAlignment="Center" HorizontalAlignment="Left" Width="510">
     <StackPanel Orientation="Horizontal" Margin="4,0,0,9"><Rectangle Fill="{DynamicResource Accent}" Width="29" Height="2" VerticalAlignment="Center"/><TextBlock Margin="12,0" Text="{Binding Kicker}" Foreground="{DynamicResource Accent}" FontSize="12" FontWeight="SemiBold"/></StackPanel>
-    <TextBlock x:Name="Heading" Text="{Binding Title}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="72" LineHeight="80" MaxHeight="162"/>
+    <TextBlock x:Name="Heading" Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="72" LineHeight="80" MaxHeight="162"/>
     <TextBlock x:Name="Summary" Text="{Binding Description}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" FontSize="17" LineHeight="25" MaxHeight="76" Margin="4,12,0,0"/>
-    <TextBlock x:Name="Episode" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" FontSize="16" Margin="4,15,0,0"/>
+    <TextBlock x:Name="Episode" FontWeight="SemiBold" TextWrapping="Wrap" FontSize="16" Margin="4,15,0,0"/>
     <Grid x:Name="Watch" Width="282" Height="4" HorizontalAlignment="Left" Margin="4,12,0,0"><Border Background="#42FFFFFF" CornerRadius="2"/><Border x:Name="Fill" Background="{DynamicResource Accent}" HorizontalAlignment="Left" CornerRadius="2"/></Grid>
     <StackPanel x:Name="Actions" Orientation="Horizontal" Margin="0,23,0,0"/>
    </StackPanel>
-   <StackPanel x:Name="Strip" Grid.Row="1">
+   </Viewbox><StackPanel x:Name="Strip" Grid.Row="1">
     <DockPanel Margin="4,0,0,8"><StackPanel x:Name="Arrows" DockPanel.Dock="Right" Orientation="Horizontal"/><TextBlock x:Name="Section" VerticalAlignment="Center" FontSize="18" FontWeight="SemiBold"/></DockPanel>
     <ScrollViewer x:Name="Carousel" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Hidden" Focusable="False"><StackPanel x:Name="Tiles" Orientation="Horizontal" Margin="0,5"/></ScrollViewer>
    </StackPanel>
@@ -45,18 +45,23 @@
  </Grid>
  <Grid x:Name="Modal" Visibility="Collapsed" Background="#55040A14" KeyboardNavigation.TabNavigation="Cycle">
   <Border x:Name="Sheet" Style="{StaticResource Glass}" Background="{DynamicResource Deep}" Width="560" HorizontalAlignment="Right" Margin="22,52,24,24" Padding="26">
-   <DockPanel><DockPanel DockPanel.Dock="Top" Margin="0,0,0,14"><Button DockPanel.Dock="Right" Click="Dismiss" Style="{StaticResource Icon}" Content="&#xE8BB;" AutomationProperties.Name="Close panel"/><TextBlock x:Name="SheetTitle" VerticalAlignment="Center" FontSize="28" FontWeight="SemiBold"/></DockPanel>
+   <DockPanel><DockPanel DockPanel.Dock="Top" Margin="0,0,0,14"><Button DockPanel.Dock="Right" Click="Dismiss" Style="{StaticResource Icon}" Content="&#xE8BB;" AutomationProperties.Name="Close panel"/><TextBlock x:Name="SheetTitle" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="28" FontWeight="SemiBold"/></DockPanel>
     <StackPanel x:Name="Footer" DockPanel.Dock="Bottom" Orientation="Horizontal"/>
     <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Panel"/></ScrollViewer>
    </DockPanel>
   </Border>
  </Grid>
  <v:VideoView x:Name="Video" Visibility="Collapsed">
-  <Grid TextElement.Foreground="White" x:Name="Overlay" Background="#01000000" Focusable="True" PreviewKeyDown="Keys" MouseMove="Wake" MouseLeftButtonDown="VideoClick" AllowDrop="True" Drop="DropMedia">
+  <Grid TextElement.Foreground="White" x:Name="Overlay" Visibility="Collapsed" Background="#01000000" Focusable="True" PreviewKeyDown="Keys" MouseMove="Wake" MouseLeftButtonDown="VideoClick" AllowDrop="True" Drop="DropMedia">
    <Border x:Name="Cover" Background="Black"/>
+   <Border x:Name="JumpBox" Panel.ZIndex="2" Visibility="Collapsed" Style="{StaticResource Glass}" Background="{DynamicResource VideoGlass}" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="22">
+    <StackPanel><TextBlock Text="Jump to time" FontSize="19" FontWeight="SemiBold" Margin="4"/>
+    <TextBox x:Name="JumpTime" MinWidth="240" AutomationProperties.Name="Time in hours, minutes and seconds"/>
+    <TextBlock x:Name="JumpHint" Text="hh:mm:ss    ·    Enter to jump    ·    Esc to cancel" Margin="4"/></StackPanel>
+   </Border>
    <Grid x:Name="Chrome" WindowChrome.IsHitTestVisibleInChrome="True" Margin="28">
-    <Border Style="{StaticResource Glass}" Background="#C0121721" HorizontalAlignment="Left" VerticalAlignment="Top"><StackPanel Orientation="Horizontal" x:Name="TopBar"/></Border>
-    <Border Style="{StaticResource Glass}" Background="#D00B101C" VerticalAlignment="Bottom" Padding="18,8">
+    <Border Style="{StaticResource Glass}" Background="{DynamicResource VideoGlass}" HorizontalAlignment="Left" VerticalAlignment="Top"><StackPanel Orientation="Horizontal" x:Name="TopBar"/></Border>
+    <Border Style="{StaticResource Glass}" Background="{DynamicResource VideoGlass}" VerticalAlignment="Bottom" Padding="18,8">
      <StackPanel><DockPanel><TextBlock x:Name="Elapsed" Foreground="White" VerticalAlignment="Center"/><TextBlock x:Name="Remaining" Foreground="White" DockPanel.Dock="Right" VerticalAlignment="Center"/><Slider x:Name="Timeline" AutomationProperties.Name="Playback position" IsMoveToPointEnabled="True"/></DockPanel>
      <StackPanel x:Name="Transport" HorizontalAlignment="Center" Orientation="Horizontal"/></StackPanel>
     </Border>
