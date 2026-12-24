@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Orpheus.App/Orpheus.App.csproj" />
+    <Project Path="src/Orpheus.Core/Orpheus.Core.csproj" />
+    <Project Path="src/Orpheus.Infrastructure/Orpheus.Infrastructure.csproj" />
+    <Project Path="src/Orpheus.Playback/Orpheus.Playback.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Orpheus.Tests/Orpheus.Tests.csproj" />
+  </Folder>
+</Solution>

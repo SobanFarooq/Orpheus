@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <OutputType>WinExe</OutputType>
+  <AssemblyName>Orpheus</AssemblyName>
+  <TargetFramework>net10.0-windows</TargetFramework>
+  <UseWPF>true</UseWPF>
+  <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled><VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
+ </PropertyGroup>
+ <ItemGroup>
+  <PackageReference Include="LibVLCSharp.WPF" Version="3.10.2"/>
+  <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24"/>
+  <ProjectReference Include="../Orpheus.Playback/Orpheus.Playback.csproj"/>
+  <ProjectReference Include="../Orpheus.Infrastructure/Orpheus.Infrastructure.csproj"/>
+  <Resource Include="../../assets/Midnight.png" Link="Midnight.png"/>
+ </ItemGroup>
+</Project>
