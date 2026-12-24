@@ -45,7 +45,7 @@ public partial class MainWindow
         var recursive = Check("Include subfolders", true);
         var watch = Check("Watch for changes", false);
         var status = Text("Scanning…"); Panel.Children.Add(status);
-        Panel.Children.Add(Text("Files stay in place. Scans are local. Use Identify later for online artwork. Playlist follows the folder. Save a manual copy in Details to reorder it.", 14));
+        Panel.Children.Add(Text("Files stay in place. Scans are local. Artwork Studio includes offline backgrounds. Playlist follows the folder. Save a manual copy in Details to reorder it.", 14));
         Source Form() => new(root, name.Text.Trim(), (Kind)kinds.SelectedItem, recursive.IsChecked == true, watch.IsChecked == true);
         CancellationTokenSource? preview = null; bool inferred = false;
         async void Preview()
@@ -137,7 +137,7 @@ public partial class MainWindow
         var menu = new ContextMenu();
         void Add(string title, Action a) { var entry = new MenuItem { Header = title }; entry.Click += (_, _) => a(); menu.Items.Add(entry); }
         Add("Play or resume", () => PlayShelf(x, x.Continue(history))); Add("Details", () => Details(x)); Add("Favourite", () => Favourite(x));
-        Add("Identify", () => { Select(x); Identify(x, false); }); Add("Customize artwork", () => { Select(x); Studio(x); }); Add("More", () => More(x));
+        Add("Customize artwork", () => { Select(x); Studio(x); }); Add("More", () => More(x));
         return menu;
     }
     void Update(Shelf x, Identity info)
@@ -150,9 +150,9 @@ public partial class MainWindow
     void More(Shelf x)
     {
         Dismiss(); Select(x); ShowSheet(x.Title);
-        Panel.Children.Add(Btn("Identify or fix match", () => Identify(x, false)));
+
         Panel.Children.Add(Btn("Customize artwork", () => Studio(x)));
-        Panel.Children.Add(Btn("Find artwork without matching", () => Identify(x, true)));
+
         Panel.Children.Add(Btn("Save as manual playlist", () => ManualEditor(x.Items, x.Title)));
         Panel.Children.Add(Btn("Open file location", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "/select,\"" + x.Items[0].Path + "\"") { UseShellExecute = true })));
         if (x.Info.Provider != null) Panel.Children.Add(Btn("Unmatch", () => { Dismiss(); Update(x, x.Info with { Name = "", Plot = "", Year = "", Provider = null }); }));
@@ -214,19 +214,6 @@ public partial class MainWindow
                     string cache = key + "/" + season + "/" + prefs.GetValueOrDefault("language", "en-US");
                     var labels = db.All<Dictionary<int, string>>("season").GetValueOrDefault(cache);
                     if (labels != null) known[season] = labels;
-                    else if (prefs.GetValueOrDefault("online") != "off")
-                    {
-                        var token = sheetWork.Token;
-                        Panel.Children.Add(Btn("Load episode titles from TMDB", async () =>
-                        {
-                            try
-                            {
-                                var data = await Provider().Season(key, t.Season, prefs.GetValueOrDefault("language", "en-US"), token);
-                                if (!token.IsCancellationRequested) { db.Set("season", cache, data); Details(x); }
-                            }
-                            catch (Exception ex) { if (!token.IsCancellationRequested) Notify(Explain(ex)); }
-                        }));
-                    }
                 }
             }
             var p = history.GetValueOrDefault(t.Key) ?? new();

@@ -66,24 +66,26 @@ public partial class MainWindow
         Hero.HorizontalAlignment = framing.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         Shade.RenderTransformOrigin = new(.5, .5); Shade.RenderTransform = new ScaleTransform(framing.Right ? -1 : 1, 1);
     }
-    void Studio(Shelf shelf, string? candidate = null)
+    Identity HomeArt() => db.All<Identity>("home").GetValueOrDefault("backdrop") ?? new();
+    void Studio(Shelf? shelf, string? candidate = null)
     {
-        Dismiss(); Select(shelf); ShowSheet("Artwork Studio");
+        Dismiss(); if (shelf != null) Select(shelf); ShowSheet("Artwork Studio");
         Sheet.Width = 390; Sheet.VerticalAlignment = VerticalAlignment.Bottom;
         Modal.Background = Brushes.Transparent;
-        var edit = shelf.Info; Sheet.HorizontalAlignment = edit.Right ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        var initial = shelf?.Info ?? HomeArt();
+        var edit = initial; Sheet.HorizontalAlignment = edit.Right ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         var original = edit.Art;
         var status = Text(original == null ? "Automatic artwork" : "Custom artwork locked");
         Panel.Children.Add(status);
         cancelPreview = () =>
         {
             Sheet.HorizontalAlignment = HorizontalAlignment.Right; Sheet.VerticalAlignment = VerticalAlignment.Stretch; Modal.Background = new SolidColorBrush(Color.FromArgb(85, 4, 10, 20));
-            SetArt(shelf.Info, shelf.Items[0].Cover);
+            SetArt(initial, shelf?.Items[0].Cover);
         };
         void Preview(string? path)
         {
             if (path != null) { try { Decode(path, 120); } catch { status.Text = "Cannot decode this image. Try another."; return; } }
-            edit = edit with { Art = path }; SetArt(edit, shelf.Items[0].Cover);
+            edit = edit with { Art = path }; SetArt(edit, shelf?.Items[0].Cover);
             status.Text = path == null ? "Automatic artwork" : "Previewing custom artwork";
         }
         Panel.Children.Add(Btn("Choose local image", () =>
@@ -91,7 +93,7 @@ public partial class MainWindow
             var d = new OpenFileDialog { Filter = "Artwork|*.png;*.jpg;*.jpeg;*.bmp;*.tif" };
             if (d.ShowDialog() == true) Preview(d.FileName);
         }));
-        if (shelf.Info.Provider != null) Panel.Children.Add(Btn("Browse TMDB backdrops", () => { Dismiss(); Gallery(shelf, shelf.Info.Provider); }));
+        LoadCatalog(shelf, Preview, sheetWork.Token);
         void Axis(string name, double value, Action<double> change)
         {
             Panel.Children.Add(Text(name, 13)); var slider = new Slider { Maximum = 1, Value = value }; AutomationProperties.SetName(slider, name);
@@ -110,7 +112,14 @@ public partial class MainWindow
                     string dest = Path.Combine(db.Folder, Guid.NewGuid() + ".art");
                     File.Copy(file, dest); Decode(dest, 400); edit = edit with { Art = dest };
                 }
-                Dismiss(); Update(shelf, edit);
+                Dismiss();
+                if (shelf != null) Update(shelf, edit);
+                else
+                {
+                    if (edit.Art != null) db.Set("home", "backdrop", edit);
+                    else db.Delete("home", "backdrop");
+                    SetArt(edit);
+                }
             }
             catch (Exception) { status.Text = "Could not save this image. Try another."; }
         }, "Primary"));

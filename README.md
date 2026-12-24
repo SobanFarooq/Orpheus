@@ -6,15 +6,17 @@ Run `D:\Projects\Orpheus\artifacts\win-x64\Orpheus.exe`. Keep the published fold
 
 - Open a local file with Ctrl+O or drop it on the window. Multiple selected files form a naturally ordered queue.
 - Add a folder with Ctrl+Shift+O. Choose Series for a show, Mixed for a combined library, Music for albums or Playlist for a folder in file order. Watch for changes is optional. Library lists the sources and lets you rescan or detach them.
-- Select a title, then use Episodes or Details to start a specific file. Right-click a tile or use More for artwork, identity and playlist commands. Save a manual playlist to combine files from multiple folders and edit their order independently.
+- Select a title, then use Episodes or Details to start a specific file. Right-click a tile or use More for artwork, custom titles and playlist commands. Save a manual playlist to combine files from multiple folders and edit their order independently.
 - Use Space, Left/Right, Up/Down, M, F, A and C for pause, seeking, volume, mute, fullscreen, audio and subtitles. Escape leaves fullscreen first. The arrow at the top of the video returns directly.
-- Music has a separate queue. With a song active, use the buttons beside an album to insert it next or append it. Settings lets you opt into your own local menu ambience. No music is bundled.
+- Music has a separate queue. With a song active, use the buttons beside an album to insert it next or append it. The supplied menu recording is included in this local build.
 
-## Optional TMDB lookup
+## Artwork, fullscreen and ambience
 
-Get a personal API read access token from [TMDB](https://www.themoviedb.org/settings/api). Enter it under Settings → Metadata, save, and test the connection. The saved token is protected with Windows DPAPI for the current user. Development builds also accept the ORPHEUS_TMDB_TOKEN environment variable when no token file is present. Scanning does not send files or directory listings. Online searches transmit the query, type, optional year and language. Only select artwork you are allowed to use.
+Click the picture icon beside the heart, or open More → Customize artwork. Preview a backdrop, scroll for local scenes and framing controls, then Apply. Click outside a sheet to dismiss it and cancel unsaved previews. Eight 1920 × 1080 backgrounds are bundled. For videos with known duration the local FFmpeg helper samples six scenes on demand, normalizing them to 1920 × 1080. Lower-resolution sources are scaled. Private sessions skip scene extraction. There is no online lookup or API setup.
 
-For a series use Identify → TV series, search by title, then confirm the correct year. Choose a backdrop and Apply. Open Episodes to fetch episode labels on demand. Find artwork without matching preserves your playlist identity. Choose local image works offline.
+Use F to enter or leave fullscreen. Fill crops edges to preserve proportions. Z cycles zoom levels through 140%, Fit and Fill. Use Settings → Playback to make Fit the default or force software decoding. Widescreen content can have bars inside the picture itself.
+
+The supplied assets/ambientbackground.mp3 loops in menus by default. Settings → Menu ambience offers a volume slider, custom file, Default and Silence. The app suppresses ambience during all foreground playback, including paused video. The local recording is excluded from version control. Keep this build private.
 
 ## Build
 
@@ -30,6 +32,10 @@ dotnet run --project src/Orpheus.App -c Release
 dotnet publish src/Orpheus.App -c Release -r win-x64 --self-contained true -o artifacts/win-x64
 ```
 
-Run data lives in %LOCALAPPDATA%\Orpheus. Set ORPHEUS_PROFILE to a separate empty directory before launching for testing. Change to a new empty test directory to start fresh. Back up the entire closed profile before moving it. The cache subdirectory contains disposable online images. The database includes paths, progress, settings, artwork references and playlists. Private session suppresses playback history writes, while explicit imports, saved edits and operating system activity can persist.
+The local scene helper is copied from .tools/imageio_ffmpeg/binaries during publish. This workspace uses the FFmpeg executable from the verified Windows x64 imageio-ffmpeg 0.8.2 wheel. If absent, the bundled gallery and local image picker still work. Keep assets/ambientbackground.mp3 beside the source assets when rebuilding.
+
+Run data lives in %LOCALAPPDATA%\Orpheus. Set ORPHEUS_PROFILE to a separate empty directory before launching for testing. Change to a new empty test directory to start fresh. Back up the entire closed profile before moving it. The cache subdirectory contains disposable scene previews. The database includes paths, progress, settings, artwork references and playlists. Private session suppresses playback history writes, while explicit imports, saved edits and operating system activity can persist.
 
 See [STATUS.md](STATUS.md), [desktop checks](docs/Playback.md) and [component notices](THIRD-PARTY-NOTICES.md).
+
+

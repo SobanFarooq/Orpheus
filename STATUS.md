@@ -1,30 +1,31 @@
 ﻿# Orpheus • 25 December 2026
 
-Working personal preview for Windows x64. Launch from PowerShell with
+Personal Windows x64 preview. Keep the published folder intact.
 
 ```powershell
 & 'D:\Projects\Orpheus\artifacts\win-x64\Orpheus.exe'
 ```
 
-Keep the adjacent runtime and libvlc folders. [Setup and shortcuts](README.md) · [Test procedure](docs/Playback.md)
+[Setup and controls](README.md) · [Test procedure](docs/Playback.md) · [Regression log](artifacts/regression/result.txt) · [Artwork Studio](artifacts/regression/studio.png)
 
-## Implemented
+## Current changes
 
-- WPF Home, custom Windows chrome, search, favourites, tile strip with Windows thumbnails, original fallback art, layered glass with a downsampled blurred backdrop, live tint and reduced motion.
-- Open, multi-file queue, file and folder drop, background indexing, watched sources, rescan, local parsing, music tags, nested seasons, manual playlists with reorder, watched state and resume. SQLite v1 stores source links, file metadata and keyed JSON records. File identity uses path, size and modification time. Files are never deleted by detaching a source.
-- LibVLC playback with an overlay, pause, seeking, volume, speed, audio and subtitle menus, fullscreen, progress, next episode prompt and private history switch. Separate album and queue view, repeat, queue edits, mini transport and optional local menu audio.
-- Local artwork preview, framing, Apply and Cancel. Optional TMDB search, matching, season labels on demand, artwork-only search, cached backdrops, per-user protected token and offline custom copies.
+- Home Resume now waits for the native WPF host. A separate serial VLC worker owns playback commands, shutdown and polling. WPF reads snapshots without waiting for the decoder. Only a displayed picture reveals video. An unsuccessful start retries with software decoding. Settings also allows forcing it.
+- Artwork Studio replaces the online lookup UI. The picture icon opens eight local 1920 × 1080 backgrounds and up to six locally sampled scenes for indexed videos of known duration. The FFmpeg helper is bundled. Smaller sources are scaled. The older provider adapter and its fixture tests remain in source, with no online call from the app. Existing saved artwork and labels are preserved. An outside click cancels the active sheet.
+- Fullscreen uses the current monitor bounds, fills by cropping and restores the previous window. Z cycles zoom, fit and fill. Settings supports Fit by default.
+- The supplied ambientbackground.mp3 loops in menus at a default 12% and pauses during foreground playback, including opening and pause. The MP3 stays out of Git. This private build includes a copy.
 
-## Evidence
+## Checks and limitations
 
-Windows build 26300, Intel UHD, project-local SDK 10.0.405. Restore, Release build (zero warnings/errors), 29 passing xUnit tests and self-contained win-x64 publish. Launched from %TEMP%, observed bundled coreclr, libvlc and D3D11VA, 321 x64 plugin DLLs, no other VLC architecture in publish. Closed the published process and observed exit.
+Windows build 26300, Intel UHD, .NET SDK 10.0.405. An isolated test profile exercised the real Home button three times from a saved position. The player reported displayed frames and advancing clocks. The original freeze did not reproduce with the test clip before changes, so the user's specific file and decoder remain unverified.
 
-The initial spike visibly rendered H.264 and accepted overlay Pause and Fullscreen. Integrated desktop checks used a separate test profile. VLC reported D3D11 hardware decoding on the silent 720p MP4. MKV, WebM, FLAC, MP3 and WAV clocks advanced. Paused seek saved 21,500 ms, a second process loaded it and advanced past 22 seconds. Verified natural queue advance, 1920-wide fullscreen overlay, Back, custom art copy and decode, and WPF renders at 1240 × 760 and 960 × 600. See [captures](artifacts/checks/) and [run log](artifacts/checks/result.txt). The overlay render excludes native pixels. Earlier runs recorded a generic first album under FLAC after adding WAV. The final harness selects the FLAC file explicitly.
+The desktop harness loaded eight backgrounds and six scenes. It dismissed Artwork Studio by dispatching a mouse event on its backdrop. It verified artwork storage, D3D11 hardware decoding, playback across MP4, MKV, WebM, FLAC, MP3 and WAV, seek persistence and queue advance. It measured a 1920 × 1080 player and overlay on the 1920 × 1080 screen. It logged menu progress and gain at Home, zero gain during video and pause, then 12% after Back. This measures playback state, not acoustic output or a full loop.
+
+Release build completed with zero warnings and errors. All 29 tests passed, including legacy provider fixtures. The published app launched from the Windows temporary directory and closed cleanly. Verified the local recording matches its published copy. A 1280 × 536 clip continued advancing during fullscreen Zoom and the window returned to 960 × 600.
 
 ## Remaining work
 
-1. Test the full Identify → backdrop → offline restart journey with a real TMDB token. Only synthetic provider responses were tested. Add poster/logo browsing, credits, provider branding and redistribution review.
-2. Repeat click, Escape, resize and transition checks on an unlocked desktop with audible media, multiple audio/subtitle tracks, spanning displays and varied DPI. The initial spike missed Escape. The integrated build listens on both windows, but the machine locked before final physical input verification. Audible handoff, gain ramps, track loading and frame-perfect transitions remain unverified.
-3. Improve source recovery, partial copy handling, database migrations and large-library performance. Snapshots are stored atomically as JSON, source changes reload the library and long detail lists lack virtualization. Watcher overflow, inaccessible paths and disconnects need further testing. Progress can reset if a file is moved or edited.
-4. Finish collections, richer Home rows, navigation restoration, alternate versions, music shuffle and per-song favourites, accessibility, diagnostics and release QA. Several WPF views still use code-behind for presentation state. Glass is an approximation. No bundled ambience, installer or public release. Only the written visual direction was available.
+- Verify physical input, taskbar occlusion and display changes on different DPI and monitor configurations. Test long-form media and multiple subtitle and audio tracks. No claim of universal codec support.
+- Improve large-library virtualization, offline source recovery, diagnostics and accessibility. Scene previews are disk cached until cleared. Collections, alternate versions, richer Home rows and music shuffle remain unfinished.
+- Keep this a personal build. Review third-party licensing and remove personal audio before any redistribution.
 

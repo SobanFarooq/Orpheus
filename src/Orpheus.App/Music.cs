@@ -4,23 +4,26 @@ public partial class MainWindow
 {
     readonly MediaPlayer menu = new() { Volume = 0 };
     string? menuPath;
+    string DefaultMenu => Path.Combine(AppContext.BaseDirectory, "assets", "ambientbackground.mp3");
+    string MenuFile => prefs.GetValueOrDefault("menuFile", File.Exists(DefaultMenu) ? DefaultMenu : prefs.GetValueOrDefault("ambience", ""));
     void Atmosphere()
     {
         Panel.Children.Add(Text("Menu ambience", 20));
-        var label = Text(Path.GetFileName(prefs.GetValueOrDefault("ambience", "Silent")));
+        var label = Text(MenuFile == "" ? "Silent" : Path.GetFileName(MenuFile));
         Panel.Children.Add(label);
         Panel.Children.Add(Row(Btn("Choose local audio", () =>
         {
             var d = new OpenFileDialog { Filter = "Local ambience|*.wav;*.mp3;*.wma;*.m4a" };
-            if (d.ShowDialog() == true) { Save("ambience", d.FileName); label.Text = d.SafeFileName; }
-        }), Btn("Silence", () => { Save("ambience", ""); label.Text = "Silent"; SilenceMenu(); })));
+            if (d.ShowDialog() == true) { Save("menuFile", d.FileName); label.Text = d.SafeFileName; }
+        }), Btn("Default", () => { Save("menuFile", DefaultMenu); label.Text = Path.GetFileName(DefaultMenu); }), Btn("Silence", () => { Save("menuFile", ""); label.Text = "Silent"; SilenceMenu(); })));
         var gain = new Slider { Maximum = 40, Value = int.TryParse(prefs.GetValueOrDefault("gain"), out int v) ? v : 12 };
         AutomationProperties.SetName(gain, "Menu volume"); gain.ValueChanged += (_, _) => Save("gain", ((int)gain.Value).ToString()); Panel.Children.Add(gain);
     }
     void SilenceMenu() { menu.Volume = 0; menu.Pause(); }
     void AmbienceTick()
     {
-        var path = prefs.GetValueOrDefault("ambience", "");
+        if (opening || engine.IsCompletedSuccessfully && !engine.Result.Idle) return;
+        var path = menuPath == null ? MenuFile : prefs.GetValueOrDefault("menuFile", menuPath);
         if (player?.Current != null || Video.IsVisible || path == "") return;
         if (menuPath != path)
         {
@@ -30,13 +33,13 @@ public partial class MainWindow
             menu.MediaFailed -= AudioFailed; menu.MediaFailed += AudioFailed;
             menu.Volume = 0; menu.Open(new Uri(path));
         }
-        double target = IsActive && WindowState != WindowState.Minimized ? (int.TryParse(prefs.GetValueOrDefault("gain"), out int n) ? n : 12) / 100d : 0;
+        double target = WindowState != WindowState.Minimized ? (int.TryParse(prefs.GetValueOrDefault("gain"), out int n) ? n : 12) / 100d : 0;
         if (menu.Volume == 0 && target > 0) menu.Play();
         menu.Volume = Math.Clamp(menu.Volume + Math.Clamp(target - menu.Volume, -.025, .025), 0, 1);
         if (menu.Volume == 0) menu.Pause();
     }
-    void Loop(object? sender, EventArgs e) { menu.Position = TimeSpan.Zero; if (menu.Volume > 0) menu.Play(); }
-    void AudioFailed(object? sender, ExceptionEventArgs e) { Save("ambience", ""); Notify("Choose another menu audio file."); }
+    void Loop(object? sender, EventArgs e) { menu.Position = TimeSpan.Zero; if (menu.Volume > 0 && !opening && player?.Current == null && !Video.IsVisible) menu.Play(); }
+    void AudioFailed(object? sender, ExceptionEventArgs e) { SilenceMenu(); Notify("Choose another menu audio file."); }
     Slider? songSeek;
     TextBlock? songTime;
     Button? songPause;

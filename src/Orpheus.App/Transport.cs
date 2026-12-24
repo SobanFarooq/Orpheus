@@ -5,7 +5,7 @@ public partial class MainWindow
     Task<VlcEngine> engine = null!;
     PlaybackCoordinator? player;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
-    bool full, shown, muted;
+    bool full, shown, muted, opening;
     WindowState before;
     long launch, started, lastMove, saved;
     int volume = 75;
@@ -19,7 +19,7 @@ public partial class MainWindow
     static string Clock(long ms) => TimeSpan.FromMilliseconds(Math.Max(0, ms)).ToString(ms >= 3600000 ? @"h\:mm\:ss" : @"m\:ss");
     void SetupPlayback()
     {
-        engine = Task.Run(() => new VlcEngine(p => Video.MediaPlayer = p, status => decoder = status));
+        engine = Task.Run(() => new VlcEngine(status => decoder = status));
         if (int.TryParse(prefs.GetValueOrDefault("volume"), out var v)) volume = v;
         TopBar.Children.Add(GlyphButton("\uE72B", "Back to library", Stop));
         now = Text("", 15); now.VerticalAlignment = VerticalAlignment.Center; now.Margin = new(8, 0, 24, 0); now.MaxWidth = 640; now.TextWrapping = TextWrapping.NoWrap; now.TextTrimming = TextTrimming.CharacterEllipsis; TopBar.Children.Add(now);
@@ -31,7 +31,7 @@ public partial class MainWindow
         level = new Slider { Width = 108, Maximum = 100, Value = volume, IsMoveToPointEnabled = true };
         AutomationProperties.SetName(level, "Volume"); level.ValueChanged += (_, _) => SetVolume((int)level.Value); Transport.Children.Add(level);
         Add("\uE8D6", "Audio tracks", () => Picker(true)); Add("\uE7F0", "Subtitles", () => Picker(false));
-        Add("\uE916", "Speed", Speed); Add("\uE740", "Fullscreen", Fullscreen);
+        Add("\uE916", "Speed", Speed); Add("\uE740", "Fullscreen", Fullscreen); Add("\uE91B", "Fit, fill or zoom (Z)", CycleFraming);
         WireSeek(Timeline);
         timer.Tick += (_, _) => Tick(); timer.Start();
     }
@@ -47,15 +47,14 @@ public partial class MainWindow
         var queue = shelf.Items.Where(t => shelf.Type != Kind.Series || track.Season == 0 || t.Season != 0).ToList();
         Start(queue, queue.IndexOf(track), restart);
     }
-    async void Start(IEnumerable<Track> list, int index = 0, bool restart = false)
+    async void Start(IEnumerable<Track> list, int index = 0, bool restart = false, bool softwareRetry = false)
     {
         var items = list.ToList(); if (index < 0 || index >= items.Count) return;
         var t = items[index];
-        if (!File.Exists(t.Path)) { if (Video.IsVisible && player?.Current == null) Stop(); Notify("File unavailable. Reconnect the source and rescan."); return; }
         Dismiss(); nextTimer.Stop();
         long ticket = ++launch;
         if (player?.Current is { Audio: true } && !t.Audio) { savedSongs = [.. player.Queue]; songIndex = player.Index; }
-        player?.Stop(); SilenceMenu();
+        opening = true; SilenceMenu(); player?.Stop();
         shown = false;
         if (!t.Audio)
         {
@@ -70,9 +69,19 @@ public partial class MainWindow
         try
         {
             var native = await engine;
+            if (!t.Audio)
+            {
+                await Dispatcher.Yield(DispatcherPriority.Loaded);
+                if (ticket != launch || !ready) return;
+                Video.ApplyTemplate(); Video.UpdateLayout();
+                var host = Video.Template.FindName("PART_PlayerHost", Video) as System.Windows.Interop.HwndHost;
+                native.Surface = host?.Handle ?? 0;
+            }
+            native.Software = softwareRetry || prefs.GetValueOrDefault("software") == "on";
+            decoder = native.Software ? "Software decoding" : "Automatic";
             if (ticket != launch || !ready) return;
             player ??= new(native, history, (file, p) => db.Set("progress", file.Key, p));
-            player.Private = privacy; player.Volume(muted ? 0 : volume); player.Start(items, index, restart);
+            player.Private = privacy; player.Volume(muted ? 0 : volume); player.Start(items, index, restart); opening = false;
             started = saved = Environment.TickCount64; player.Volume(muted ? 0 : volume);
             if (t.Audio) { savedSongs = []; route = 3; Search.Clear(); Refresh(); }
             else Mini.Visibility = Collapsed;
@@ -94,16 +103,22 @@ public partial class MainWindow
             else Start(q, i + 1, true);
             return;
         }
-        if (f.Failed || (!shown && time - started > 18000))
+        if (!shown && !t.Audio && !engine.Result.Software && (f.Failed || time - started > 7000))
         {
-            Stop(); Notify("No playable output. Check the file or try a different format."); return;
+            Start(player.Queue, player.Index, false, true);
+            now.Text = "Retrying with software decoding…";
+            return;
+        }
+        if (f.Failed || (!shown && time - started > 12000))
+        {
+            Stop(); Notify("Could not decode this file. Check its location and format."); return;
         }
         if (!shown && f.Ready)
         {
-            shown = true; player.Volume(muted ? 0 : volume); now.Text = t.Season >= 0 ? t.Title + "    /    " + t.Caption : t.Caption;
+            shown = true; if (full) ApplyFraming(); player.Volume(muted ? 0 : volume); now.Text = t.Season >= 0 ? t.Title + "    /    " + t.Caption : t.Caption;
             Animate(Cover, OpacityProperty, 1, 0, 430); Reveal();
         }
-        if (time - saved >= 5000 && f.Playing) { player.Record(f); saved = time; }
+        if (shown && time - saved >= 5000 && f.Playing) { player.Record(f); saved = time; }
         if (t.Audio) { UpdateSong(f); return; }
         if (!Timeline.IsMouseCaptureWithin)
         {
@@ -139,7 +154,7 @@ public partial class MainWindow
     }
     void Stop()
     {
-        launch++; player?.Stop(); nextTimer.Stop();
+        launch++; opening = false; player?.Stop(); nextTimer.Stop();
         if (full) Fullscreen(); Video.Visibility = Collapsed; Browse.IsEnabled = true; Mini.Visibility = Collapsed;
         Refresh(); Animate(Browse, OpacityProperty, .45, 1, 450);
         if (Actions.Children.Count > 0 && Stage.IsVisible) Actions.Children[0].Focus();
@@ -149,13 +164,6 @@ public partial class MainWindow
         launch++; timer.Stop(); nextTimer.Stop(); player?.Stop(); menu.Close();
         if (engine.IsCompletedSuccessfully) engine.Result.Dispose();
         else _ = engine.ContinueWith(t => t.Result.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
-    }
-    void Fullscreen()
-    {
-        if (!Video.IsVisible) return;
-        if (!full) { before = WindowState; WindowState = WindowState.Normal; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; WindowState = WindowState.Maximized; }
-        else { WindowState = WindowState.Normal; ResizeMode = ResizeMode.CanResize; WindowStyle = WindowStyle.SingleBorderWindow; WindowState = before; }
-        full = !full; Overlay.Focus();
     }
     void Toggle() { player?.Pause(); Reveal(); if (Video.IsVisible) Overlay.Focus(); }
     void Reveal() { lastMove = Environment.TickCount64; Chrome.Visibility = Visible; Overlay.Cursor = Cursors.Arrow; }
@@ -211,6 +219,7 @@ public partial class MainWindow
         {
             switch (e.Key)
             {
+                case Key.Z: CycleFraming(); break;
                 case Key.F: Fullscreen(); break;
                 case Key.M: Mute(); break;
                 case Key.A: Picker(true); break;

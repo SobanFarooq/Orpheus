@@ -18,13 +18,30 @@ public partial class MainWindow
         }
         try{
             Log("Run "+DateTime.UtcNow.ToString("O"));
+            if(library.Count==0)await Rescan(new(samples,"Demo",Kind.Mixed));
+            var series=library.First(a=>a.Type==Kind.Series);
+            var episode=series.Items[0];
+            history[episode.Key]=new(21500,60000,false,DateTime.UtcNow.Ticks);
+            Navigate(0);Select(series);await Task.Delay(2100);Log($"Menu at Home {menu.Position.TotalSeconds} gain {menu.Volume}");
+            for(int attempt=0;attempt<3;attempt++){
+                var resume=(Button)Actions.Children[0];
+                Log("Home "+AutomationProperties.GetName(resume));
+                resume.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                for(int j=0;j<50&&!shown;j++)await Task.Delay(180);
+                await Task.Delay(950);
+                Log("Home opened "+player?.Read()+" menu gain "+menu.Volume);
+                GoBack();await Task.Delay(300);
+            }
             await Capture(library.Count==0?"startup":"restart");
             Log("Restart history "+history.Values.MaxBy(p=>p.Position));
             Import(samples);await Capture("import");Dismiss();
             await Rescan(new(samples,"Demo",Kind.Mixed));
             var x=library.First(a=>a.Type==Kind.Series);
             Select(x);await Capture("home");Details(x);await Capture("episodes");Dismiss();
-            Studio(x);await Capture("studio");Dismiss();
+            Studio(x);await Task.Delay(2300);await Capture("studio");
+            Log("Catalog "+string.Join(",",Panel.Children.OfType<WrapPanel>().Select(w=>w.Children.Count)));
+            Modal.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=UIElement.MouseLeftButtonDownEvent});
+            Log("Dismissed outside "+!Modal.IsVisible);Dismiss();
             var sampleArt=Path.Combine(samples,"test.png");
             if(File.Exists(sampleArt)){
                 Studio(x,sampleArt);await Task.Delay(800);
@@ -34,15 +51,16 @@ public partial class MainWindow
                 Log("Saved art "+(File.Exists(x.Info.Art)&&Decode(x.Info.Art!,320).PixelWidth==320));
                 Studio(x);Dismiss();
             }
-            Identify(x,false);await Capture("identify");Dismiss();
+            
             Settings();await Capture("settings");Dismiss();
             Navigate(3);await Capture("music");Start(library.SelectMany(a=>a.Items).Where(t=>t.Path.EndsWith(".flac",StringComparison.OrdinalIgnoreCase)));await Task.Delay(2000);
             await engine;await Task.Delay(1400);Log("FLAC "+player?.Read());await Capture("queue");
             Navigate(0);Select(x);PlayShelf(x,x.Items[0]);
             for(int i=0;i<70&&!shown;i++)await Task.Delay(200);
             await Task.Delay(1200);Log("MP4 "+player?.Read()+" "+decoder+" shown="+shown);
-            Toggle();await Capture("overlay",Overlay);
-            Fullscreen();await Task.Delay(550);Log("Fullscreen "+WindowState+" "+Overlay.ActualWidth);
+            Toggle();await Capture("overlay",Overlay);Log("Paused menu gain "+menu.Volume);
+            Fullscreen();await Task.Delay(550);GetWindowRect(new System.Windows.Interop.WindowInteropHelper(this).Handle,out var bounds);
+            Log($"Fullscreen {bounds.Right-bounds.Left}×{bounds.Bottom-bounds.Top} vs {screenWidth}×{screenHeight} overlay {Overlay.ActualWidth}×{Overlay.ActualHeight} crop {engine.Result.Crop}");
             GoBack();player?.Seek(21500);await Task.Delay(900);Log("Seek "+player?.Read());GoBack();
             Width=960;Height=600;await Capture("resume");Log("Resume "+history.GetValueOrDefault(x.Items[0].Key));
             foreach(var t in new[]{x.Items[1],library.First(a=>a.Type==Kind.Movies).Items[0]}){
@@ -54,7 +72,17 @@ public partial class MainWindow
             var shortMovie=library.First(a=>a.Type==Kind.Movies).Items[0];
             Start([shortMovie,x.Items[1]],0,true);await Task.Delay(4900);
             Log("Natural advance "+(player?.Current==x.Items[1]&&history[shortMovie.Key].Watched));
-            Stop();Log("Done");
+            Stop();await Task.Delay(1650);
+            Log($"Menu restored {menu.Position.TotalSeconds} gain {menu.Volume}");
+            var wide=Path.Combine(Path.GetDirectoryName(samples)!,"wide.mp4");
+            if(File.Exists(wide)){
+                await OpenPaths([wide]);await Task.Delay(1800);
+                Fullscreen();await Task.Delay(550);
+                Log($"Wide {engine.Result.Width}×{engine.Result.Height} crop {engine.Result.Crop} {player!.Read()}");
+                CycleFraming();await Task.Delay(2100);Log("Zoom playing "+player!.Read());
+                GoBack();await Task.Delay(400);Log($"Restored {ActualWidth}×{ActualHeight} crop {engine.Result.Crop}");Stop();
+            }
+            Log("Done");
         }catch(Exception ex){Log(ex.ToString());}
         Close();
     }

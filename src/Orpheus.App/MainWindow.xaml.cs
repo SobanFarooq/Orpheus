@@ -22,6 +22,17 @@ public partial class MainWindow : Window
     partial void TestDesktop(); public MainWindow()
     {
         InitializeComponent();
+        Activated += (_, _) => { if (full) Topmost = true; };
+        Deactivated += (_, _) => { if (full) Topmost = false; };
+        Root.PreviewMouseLeftButtonDown += (_, _) =>
+        {
+            if (Search.IsKeyboardFocusWithin && !Capsule.IsMouseOver && !Modal.IsVisible) Keyboard.ClearFocus();
+        };
+        Modal.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.OriginalSource != Modal) return;
+            e.Handled = true; Dismiss();
+        };
         history = db.All<Progress>("progress");
         prefs = db.All<string>("prefs");
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
@@ -45,7 +56,7 @@ public partial class MainWindow : Window
             await OpenPaths(Environment.GetCommandLineArgs().Skip(1).ToArray());
             WatchSources(true); TestDesktop();
         };
-        Closed += (_, _) => { ready = false; sheetWork.Cancel(); scan?.Cancel(); foreach (var w in watchers) w.Dispose(); tilesWork.Cancel(); glassTimer.Stop(); decode.Cancel(); http.Dispose(); Shutdown(); };
+        Closed += (_, _) => { ready = false; sheetWork.Cancel(); scan?.Cancel(); foreach (var w in watchers) w.Dispose(); tilesWork.Cancel(); glassTimer.Stop(); decode.Cancel(); Shutdown(); };
     }
     void Save(string key, string value) { prefs[key] = value; db.Set("prefs", key, value); }
     void Minimize(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -157,7 +168,7 @@ public partial class MainWindow : Window
         if (deliberate && x != null && !privacy) Save("selected", x.Id);
         selected = x?.Continue(history);
         Diffuse.Visibility = route == 3 ? Visible : Collapsed; Stage.Visibility = route == 3 ? Collapsed : Visible; Music.Visibility = route == 3 ? Visible : Collapsed;
-        SetArt(x?.Info ?? new(), selected?.Cover);
+        SetArt(x?.Info ?? HomeArt(), selected?.Cover);
         if (route == 3) { MusicPage(); return; }
         DataContext = HomeModel.Create(x, selected, routes[route], Search.Text, library.Count);
         Actions.Children.Clear();
@@ -166,6 +177,7 @@ public partial class MainWindow : Window
         {
             Actions.Children.Add(Primary("\uE8E5", "Open file", OpenFile));
             Actions.Children.Add(Btn("Add folder", PickFolder));
+            Actions.Children.Add(GlyphButton("\uE91B", "Artwork Studio", () => Studio(null)));
             if (library.Count > 0) Actions.Children.Add(Btn("Library", () => Navigate(4)));
         }
         else
@@ -181,6 +193,7 @@ public partial class MainWindow : Window
             Actions.Children.Add(Primary("\uE768", state.Resume > 0 ? "Resume" : "Play", () => PlayShelf(x, t)));
             Actions.Children.Add(Btn(x.Type == Kind.Series ? "Episodes" : "Details", () => Details(x)));
             Actions.Children.Add(GlyphButton(x.Info.Favourite ? "\uEB52" : "\uEB51", "Toggle favourite", () => Favourite(x)));
+            Actions.Children.Add(GlyphButton("\uE91B", "Artwork Studio", () => Studio(x)));
             Actions.Children.Add(GlyphButton("\uE712", "More", () => More(x)));
             Heading.ContextMenu = MenuFor(x);
         }
