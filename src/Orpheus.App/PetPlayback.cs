@@ -4,7 +4,7 @@ namespace Orpheus;
 
 public partial class MainWindow
 {
-    static readonly string[] Pets = ["Off", "Miso the cat", "Pip the puppy", "Clover the bunny", AdaSprite.Name];
+    static readonly string[] Pets = ["Off", "Miso the cat", "Pip the puppy", "Clover the bunny", AdaSprite.Name, LeonSprite.Name];
     string Pet => prefs.GetValueOrDefault("pet") ?? Pets[0];
     CancellationTokenSource? petWork;
     long petPosition, petLast;
@@ -19,12 +19,21 @@ public partial class MainWindow
         Check("React to English subtitles and sound cues", prefs.GetValueOrDefault("petCaptions") != "off",
             enabled => Save("petCaptions", enabled ? "on" : "off"));
         Panel.Children.Add(Text("Pets can use matching subtitles even when captions are hidden. All analysis stays on this device.", 13));
+        var choices = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
         foreach (var name in Pets)
         {
             var choice = Btn(name == Pet ? "✓  " + name : name, () => { Save("pet", name); PetSettings(); });
             if (name == Pets[0]) Panel.Children.Add(choice);
-            else Panel.Children.Add(Row(new ScenePet { Species = name, Width = 70, Height = 70 }, choice));
+            else
+            {
+                var portrait = new ScenePet { Species = name, Width = 62, Height = 70, Margin = new(0, 0, 4, 0) };
+                var option = new DockPanel { Margin = new(0, 3, 6, 3) };
+                option.Children.Add(portrait);
+                option.Children.Add(choice);
+                choices.Children.Add(option);
+            }
         }
+        Panel.Children.Add(choices);
         Footer.Children.Add(Btn("Settings", Settings));
     }
 
@@ -86,9 +95,9 @@ public partial class MainWindow
             return;
         }
         Companion.Species = Pet;
-        bool ada = Pet == AdaSprite.Name;
-        Companion.Height = ada ? Math.Clamp(Overlay.ActualHeight * .19, 112, 192) : 98;
-        Companion.Width = ada ? Companion.Height * AdaSprite.Width / AdaSprite.Height : 98;
+        bool pixelArt = PixelSprite.Supports(Pet);
+        Companion.Height = pixelArt ? Math.Clamp(Overlay.ActualHeight * .19, 112, 192) : 98;
+        Companion.Width = pixelArt ? Companion.Height * PixelSprite.Width / PixelSprite.Height : 98;
         Companion.Visibility = Visible;
         if (frame.Paused || !frame.Playing)
         {

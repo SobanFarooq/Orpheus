@@ -1,4 +1,4 @@
-﻿namespace Orpheus;
+namespace Orpheus;
 public partial class MainWindow
 {
 
@@ -51,7 +51,28 @@ public partial class MainWindow
                     KeyPress(32);for(int wait=0;wait<24&&player?.Read().Playing!=true;wait++)await Task.Delay(100);Log($"Space resumed {player?.Read().Playing}");
                     PlayerKey(Key.T,ModifierKeys.Control,false);JumpTime.Text="00:00:13";PlayerKey(Key.Return,ModifierKeys.None,false);
                     await Task.Delay(700);Log("Jump clock "+player?.Read().Time);
-                    KeyPress(70);await Task.Delay(550);Log($"F fullscreen {full}");KeyPress(27);await Task.Delay(450);
+                    var previous = WindowState;
+                    WindowState = WindowState.Maximized;
+                    await Task.Delay(450);
+                    var host = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                    GetWindowRect(host, out var maximized);
+                    bool restoredDuringToggle = false;
+                    void CheckState(object? sender, EventArgs args) => restoredDuringToggle |= WindowState == WindowState.Normal;
+                    StateChanged += CheckState;
+                    try
+                    {
+                        KeyPress(70); await Task.Delay(550);
+                        GetWindowRect(host, out var screen);
+                        GetWindowRect(hwnd, out var controls);
+                        if (!full || screen.Right - screen.Left != screenWidth || screen.Bottom - screen.Top != screenHeight ||
+                            !screen.Equals(controls)) throw new InvalidOperationException("Fullscreen video and overlay must cover the same monitor.");
+                        KeyPress(27); await Task.Delay(450);
+                        GetWindowRect(host, out var restored);
+                        if (full || restoredDuringToggle || !maximized.Equals(restored))
+                            throw new InvalidOperationException("Fullscreen must preserve the maximized window without a restore step.");
+                    }
+                    finally { StateChanged -= CheckState; WindowState = previous; }
+                    Log("Fullscreen preserved maximized bounds");
                 }
                 ((Button)TopBar.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Task.Delay(350);
                 Log($"Back layer hidden {videoLayer?.IsVisible==false}, overlay hit disabled {!Overlay.IsHitTestVisible}, Home enabled {Browse.IsEnabled}, Close enabled {Commands.Children[2].IsEnabled}");

@@ -6,7 +6,6 @@ public partial class MainWindow
     PlaybackCoordinator? player;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     bool full, shown, muted, opening;
-    WindowState before;
     long launch, started, lastMove, saved;
     readonly DispatcherTimer idleTimer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromSeconds(5) };
     int volume = 75;

@@ -47,6 +47,9 @@ public partial class MainWindow
 
     nint DisplayMessage(nint window, int message, nint wParam, nint lParam, ref bool handled)
     {
+        // The fullscreen client must have no resize handles or draggable caption.
+        const int hitTest = 0x0084, client = 1;
+        if (full && message == hitTest) { handled = true; return client; }
         const int displayChanged = 0x007E;
         if (message == displayChanged) Dispatcher.InvokeAsync(() => UpdateDisplay(true));
         return 0;

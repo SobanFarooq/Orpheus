@@ -2,104 +2,25 @@ namespace Orpheus;
 
 // The supplied GIF uses 10x10 source blocks. AdaWong.sprite holds the ten unique
 // 40x84 poses at native pixel resolution, with the exterior flood-filled to '.'.
-sealed class AdaSprite
+sealed class AdaSprite : PixelSprite
 {
     public const string Name = "Ada Wong";
-    public const int Width = 68, Height = 96;
     const int W = 40, H = 84;
     static readonly int[] sequence = [0,1,2,3,4,5,6,7,8,1,9,3,4,5,6,7,0,1,2,3,4,5,6,7];
-    static readonly int[] colors = Palette();
     static readonly int[][] frames = Load();
-    readonly ScenePet owner;
-    readonly int[] pixels = new int[Width * Height];
-    readonly WriteableBitmap bitmap = new(Width, Height, 96, 96, PixelFormats.Bgra32, null);
-    readonly DispatcherTimer timer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(80) };
-    int tick, age, gaze;
-    Reaction mood;
 
-    static int[] Palette()
-    {
-        const string keys = "ra:#HNsgDoBbtwPzW+*~y!";
-        int[] rgb = [0xa12f44,0x752035,0x5b1532,0x03041f,0x22233a,0x11122c,0xfacea2,
-            0x263c53,0x420b31,0xe08b6c,0x33465e,0x0e1c59,0x57353b,0xad5d50,0x8f1979,
-            0x40212f,0xf4f1df,0xff4478,0xff9ca8,0x69dfff,0xffda68,0xf64646];
-        var result = new int[128];
-        for (int i = 0; i < keys.Length; i++) result[keys[i]] = rgb[i] | unchecked((int)0xff000000);
-        return result;
-    }
+    public AdaSprite(ScenePet owner) : base(owner) => Paint();
 
     static int[][] Load()
     {
+        var palette = Palette();
         using var reader = new StreamReader(Application.GetResourceStream(new Uri("pack://application:,,,/AdaWong.sprite"))!.Stream);
-        return reader.ReadToEnd().Where(c => !char.IsWhiteSpace(c)).Select(c => colors[c]).Chunk(W * H).ToArray();
+        return reader.ReadToEnd().Where(c => !char.IsWhiteSpace(c)).Select(c => palette[c]).Chunk(W * H).ToArray();
     }
 
-    public AdaSprite(ScenePet owner)
+    protected override void DrawCharacter(int dx, int dy, int step, int hop)
     {
-        this.owner = owner;
-        RenderOptions.SetBitmapScalingMode(owner, BitmapScalingMode.NearestNeighbor);
-        timer.Tick += (_, _) =>
-        {
-            if (!owner.IsVisible) { Stop(); return; }
-            tick = (tick + 1) % sequence.Length;
-            age = (age + 1) % 24;
-            Paint();
-        };
-        Paint();
-    }
-
-    public void Stop() => timer.Stop();
-
-    public void React(Reaction next, double focus, bool motion)
-    {
-        if (next != mood) age = 0;
-        mood = next;
-        gaze = motion ? Math.Sign(focus) : 0;
-        if (motion && next != Reaction.Sleepy) timer.Start();
-        else { Stop(); tick = age = 0; }
-        Paint();
-    }
-
-    public void Draw(DrawingContext dc)
-    {
-        double scale = Math.Min(owner.ActualWidth / Width, owner.ActualHeight / Height);
-        dc.DrawImage(bitmap, new Rect((owner.ActualWidth - Width * scale) / 2,
-            owner.ActualHeight - Height * scale, Width * scale, Height * scale));
-    }
-
-    void Stamp(int x, int y, params string[] lines)
-    {
-        for (int row = 0; row < lines.Length; row++)
-            for (int col = 0; col < lines[row].Length; col++)
-            {
-                char c = lines[row][col];
-                if (c != '.' && (uint)(x + col) < Width && (uint)(y + row) < Height)
-                    pixels[(y + row) * Width + x + col] = colors[c];
-            }
-    }
-    void Heart(int x, int y) => Stamp(x, y, ".##.##.", "#**#++#", "#*++++#", "#+++++#", ".#+++#.", "..#+#..", "...#...");
-    void Spark(int x, int y) => Stamp(x, y, "..y..", "..y..", "yyWyy", "..y..", "..y..");
-    void Paint()
-    {
-        Array.Clear(pixels);
         int pose = sequence[tick];
-        int step = age % 12, hop = Math.Max(0, 4 - Math.Abs(4 - step));
-        int dx = mood switch
-        {
-            Reaction.Angry when step < 6 => step % 2 == 0 ? -2 : 2,
-            Reaction.Scared => step % 2 == 0 ? 1 : -1,
-            Reaction.Kiss => -hop / 2,
-            _ => 0
-        };
-        int dy = mood switch
-        {
-            Reaction.Celebrating => -hop * 2,
-            Reaction.Startled when age < 8 => -hop * 2,
-            Reaction.Laughing => -(age % 4 == 1 ? 3 : 0),
-            Reaction.Excited => -hop,
-            Reaction.Sad or Reaction.Sleepy => 2,
-            _ => 0
-        };
         int left = 14 + dx, top = 12 + dy;
         for (int row = 0; row < H && top + row < Height; row++)
             Array.Copy(frames[pose], row * W, pixels, (top + row) * Width + left, W);
@@ -114,7 +35,7 @@ sealed class AdaSprite
             case Reaction.Kiss:
                 Closed(); Blush();
                 Stamp(x, y + 4, ".++", "++.", ".++");
-                Heart(x - 9 - (timer.IsEnabled ? step * 2 : 10), y + 1 - (timer.IsEnabled ? step : 6));
+                Heart(x - 9 - (Moving ? step * 2 : 10), y + 1 - (Moving ? step : 6));
                 if (step > 5) Spark(x - 13, y - 4);
                 break;
             case Reaction.Cute:
@@ -181,6 +102,5 @@ sealed class AdaSprite
                     Stamp(x, y, gaze > 0 ? "WW##" : "##WW", gaze > 0 ? "WW##" : "##WW");
                 break;
         }
-        bitmap.WritePixels(new Int32Rect(0, 0, Width, Height), pixels, Width * 4, 0);
     }
 }

@@ -15,7 +15,7 @@ public partial class MainWindow
         {
             var d = new OpenFileDialog { Filter = "Local ambience|*.wav;*.mp3;*.wma;*.m4a" };
             if (d.ShowDialog() == true) { Save("menuFile", d.FileName); label.Text = d.SafeFileName; }
-        }), Btn("Default", () => { Save("menuFile", DefaultMenu); label.Text = Path.GetFileName(DefaultMenu); }), Btn("Silence", () => { Save("menuFile", ""); label.Text = "Silent"; SilenceMenu(); })));
+        }), Btn("Default", () => { Save("menuFile", File.Exists(DefaultMenu) ? DefaultMenu : ""); label.Text = MenuFile == "" ? "Silent" : Path.GetFileName(MenuFile); SilenceMenu(); }), Btn("Silence", () => { Save("menuFile", ""); label.Text = "Silent"; SilenceMenu(); })));
         var gain = new Slider { Maximum = 40, Value = int.TryParse(prefs.GetValueOrDefault("gain"), out int v) ? v : 12 };
         AutomationProperties.SetName(gain, "Menu volume"); gain.ValueChanged += (_, _) => Save("gain", ((int)gain.Value).ToString()); Panel.Children.Add(gain);
     }

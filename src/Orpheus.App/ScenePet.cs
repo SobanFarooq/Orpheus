@@ -4,7 +4,7 @@ public sealed class ScenePet : FrameworkElement
 {
     readonly TranslateTransform bounce = new();
     string species = "";
-    AdaSprite? ada;
+    PixelSprite? sprite;
     Reaction mood;
     double gaze;
     int beat;
@@ -18,9 +18,9 @@ public sealed class ScenePet : FrameworkElement
         {
             if (species == value) return;
             species = value;
-            ada?.Stop();
-            ada = value == AdaSprite.Name ? new AdaSprite(this) : null;
-            if (ada != null)
+            sprite?.Stop();
+            sprite = PixelSprite.Create(value, this);
+            if (sprite != null)
             {
                 bounce.BeginAnimation(TranslateTransform.XProperty, null);
                 bounce.BeginAnimation(TranslateTransform.YProperty, null);
@@ -34,16 +34,16 @@ public sealed class ScenePet : FrameworkElement
         Width = Height = 98;
         RenderTransform = bounce;
         IsHitTestVisible = false;
-        IsVisibleChanged += (_, _) => { if (!IsVisible) ada?.Stop(); };
-        Unloaded += (_, _) => ada?.Stop();
+        IsVisibleChanged += (_, _) => { if (!IsVisible) sprite?.Stop(); };
+        Unloaded += (_, _) => sprite?.Stop();
     }
 
     public void React(Reaction next, double focus, bool motion)
     {
-        if (ada != null)
+        if (sprite != null)
         {
             mood = next;
-            ada.React(next, focus, motion && IsVisible);
+            sprite.React(next, focus, motion && IsVisible);
             return;
         }
         bool changed = mood != next;
@@ -91,7 +91,7 @@ public sealed class ScenePet : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        if (ada != null) { ada.Draw(dc); return; }
+        if (sprite != null) { sprite.Draw(dc); return; }
         bool cat = species.StartsWith("Miso"), dog = species.StartsWith("Pip");
         bool asleep = mood == Reaction.Sleepy, shock = mood == Reaction.Startled, happy = mood is Reaction.Excited or Reaction.Laughing or Reaction.Celebrating;
         bool love = mood is Reaction.Love or Reaction.Kiss, angry = mood == Reaction.Angry, sad = mood == Reaction.Sad, scared = mood == Reaction.Scared;

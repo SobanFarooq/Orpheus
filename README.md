@@ -1,6 +1,15 @@
 # Orpheus for Windows
 
-Run `D:\Projects\Orpheus\artifacts\win-x64\Orpheus.exe`. Keep the published folder intact. No system VLC installation or global .NET installation is needed for this build.
+A local video and music player for Windows x64. Browse movies, series and albums, resume playback, customize artwork and choose an optional animated companion.
+
+**[Download the Windows installer](https://github.com/SobanFarooq/Orpheus/releases/download/v1.0.0/Orpheus-Setup-1.0.0-x64.exe)** · [Portable ZIP](https://github.com/SobanFarooq/Orpheus/releases/download/v1.0.0/Orpheus-Portable-1.0.0-x64.zip) · [Release notes and checksums](https://github.com/SobanFarooq/Orpheus/releases/latest)
+
+## Install
+
+- **Setup** installs for the current user. Launch Orpheus from Start. Desktop and Open with shortcuts are optional. Run a newer installer over the same folder to upgrade.
+- **Portable** users should extract the entire ZIP to a writable folder and start `Orpheus.exe`. Keep its companion files together.
+- Both packages include the .NET desktop runtime, VLC playback engine and FFmpeg helper. Menu music is optional. No separate runtime installation is needed.
+- The binaries are unsigned. Check your download against `SHA256SUMS.txt` using PowerShell's `Get-FileHash`. Uninstall through Windows Settings → Apps. Your media library and preferences stay in `%LOCALAPPDATA%\Orpheus`.
 
 ## First use
 
@@ -8,15 +17,15 @@ Run `D:\Projects\Orpheus\artifacts\win-x64\Orpheus.exe`. Keep the published fold
 - Add a folder with Ctrl+Shift+O. Choose Series for a show, Mixed for a combined library, Music for albums or Playlist for a folder in file order. Watch for changes is optional. Library lists the sources and lets you rescan or detach them.
 - Select a title, then use Episodes or Details to start a specific file. Right-click a tile or use More for artwork, custom titles and playlist commands. Save a manual playlist to combine files from multiple folders and edit their order independently.
 - Use Space, Left/Right, Up/Down, M, F, B and V for pause, seeking, volume, mute, fullscreen, audio and subtitles. Escape leaves fullscreen first. The arrow at the top of the video returns directly.
-- Music has a separate queue. With a song active, use the buttons beside an album to insert it next or append it. The supplied menu recording is included in this local build.
+- Music has a separate queue. With a song active, use the buttons beside an album to insert it next or append it.
 
 ## Descriptions and video pets
 
 Choose **More → Description** to write a synopsis for any library title. Saved text takes priority over a matching .nfo file and embedded descriptions. Open **Details** or **Episodes** for the full text. **Settings → Find missing movie and series descriptions online** optionally sends the selected title to Cinemeta or TVmaze. Matching uses the year when available. Private sessions skip this lookup.
 
-Choose **Pets** during video playback or **Settings → Video pets**. Miso, Pip, Clover and Ada Wong react to visual changes, follow movement, and doze when paused. The choice persists. **Off** is the default. Pets use a second local FFmpeg decoder and sample four small grayscale frames per second in memory. High-resolution files can add CPU load. If decoding fails the pet remains seated. Reduced motion disables bouncing, blinking and gaze tracking.
+Choose **Pets** during video playback or **Settings → Video pets**. Miso, Pip, Clover, Ada Wong and Leon Kennedy react to visual changes, follow movement, and doze when paused. The choice persists. **Off** is the default. Pets use a second local FFmpeg decoder and sample four small grayscale frames per second in memory. High-resolution files can add CPU load. If decoding fails the pet remains seated. Reduced motion disables bouncing, blinking and gaze tracking.
 
-Ada uses the supplied GIF's 80 ms pixel animation with a transparent background. Choose **Pets → Blow a kiss** or **Pets → Cute blush** for an instant reaction from any selected companion. Kiss and cute subtitle cues can trigger these automatically too.
+Ada and Leon share a pixel-art animation system. Ada uses the supplied GIF's 80 ms timing. Leon has layered poses with breathing, blinking and gaze tracking. Choose **Pets → Blow a kiss** or **Pets → Cute blush** for an instant reaction from any selected companion. Kiss and cute subtitle cues can trigger these automatically too.
 
 **React to English subtitles and sound cues** in Video pets is enabled by default. Timed phrases and sound cues trigger hearts, angry shakes, tears, trembling, laughter or confetti. Pets use local text subtitles, including loaded SRT, ASS, SSA and WebVTT files. With captions hidden they can still read a matching sidecar or the first embedded subtitle stream. Bitmap subtitles and unrecognized lines leave reactions to movement and lighting. No subtitle text is uploaded.
 
@@ -36,7 +45,7 @@ The bottom-left clock shows local time throughout video playback, even with the 
 
 Use F to enter or leave fullscreen. Fill crops edges to preserve proportions. Z cycles zoom levels through 140%, Fit and Fill. Use Settings → Playback to make Fit the default or force software decoding. Widescreen content can have bars inside the picture itself.
 
-The supplied assets/ambientbackground.mp3 loops in menus by default. Settings → Menu ambience offers a volume slider, custom file, Default and Silence. The app suppresses ambience during all foreground playback, including paused video. The local recording is excluded from version control. Keep this build private.
+Menu ambience starts silent in the release. Choose your own file under Settings → Menu ambience. Music stops during foreground playback, including paused video.
 
 ## Chameleon UI and equalizer
 
@@ -70,17 +79,15 @@ Bare arrows retain the Orpheus seek and volume shortcuts. VLC features outside t
 Windows x64 with the .NET 10 SDK and Windows Desktop targeting pack. Built on Windows build 26300 with SDK 10.0.405. The local SDK in .tools is ignored by Git. On other machines install the .NET 10 SDK from Microsoft. Use PowerShell at the repository root.
 
 ```powershell
-$env:DOTNET_ROOT = "$PWD\.tools\dotnet"
-$env:Path = "$env:DOTNET_ROOT;$env:Path"
-dotnet restore
+dotnet restore --locked-mode
 dotnet build -c Release --no-restore
 dotnet test -c Release --no-build
 dotnet run --project src/Orpheus.App -c Release
 dotnet publish src/Orpheus.App -c Release -r win-x64 --self-contained true -o artifacts/win-x64
 ```
 
-The local scene helper is copied from .tools/imageio_ffmpeg/binaries during publish. This workspace uses the FFmpeg executable from the verified Windows x64 imageio-ffmpeg 0.8.2 wheel. If absent, the bundled gallery and local image picker still work. Keep assets/ambientbackground.mp3 beside the source assets when rebuilding.
+For a complete release, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `.\packaging\release.ps1` from the repository root. The script verifies and extracts the pinned imageio-ffmpeg 0.8.2 Windows wheel when the helper is missing, runs the tests, and builds the installer, portable ZIP and checksums in `artifacts/release`. Run it before a development build if you want local scene extraction and video reactions. Plain development builds can include an optional local `assets/ambientbackground.mp3`. Public packages exclude it.
 
 Run data lives in %LOCALAPPDATA%\Orpheus. Set ORPHEUS_PROFILE to a separate empty directory before launching for testing. Change to a new empty test directory to start fresh. Back up the entire closed profile before moving it. The cache subdirectory contains disposable online images and scene previews. The database includes paths, progress, settings, artwork references and playlists. Private session suppresses playback history writes, while explicit imports, saved edits and operating system activity can persist.
 
-See [STATUS.md](STATUS.md), [desktop checks](docs/Playback.md) and [component notices](THIRD-PARTY-NOTICES.md).
+See [release status](https://github.com/SobanFarooq/Orpheus/blob/main/STATUS.md), [desktop checks](https://github.com/SobanFarooq/Orpheus/blob/main/docs/Playback.md) and [component notices](THIRD-PARTY-NOTICES.md).

@@ -2,6 +2,9 @@
  <PropertyGroup>
   <OutputType>WinExe</OutputType>
   <AssemblyName>Orpheus</AssemblyName>
+  <Product>Orpheus</Product>
+  <Description>Orpheus for Windows</Description>
+  <Version>1.0.0</Version>
   <ApplicationIcon>../../assets/Orpheus.ico</ApplicationIcon>
   <TargetFramework>net10.0-windows</TargetFramework>
   <UseWPF>true</UseWPF>
@@ -15,9 +18,10 @@
   <ProjectReference Include="../Orpheus.Infrastructure/Orpheus.Infrastructure.csproj"/>
   <Content Include="../../THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest"/>
   <Content Include="../../assets/Catalog/*.jpg" Link="assets/Catalog/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
-  <Content Include="../../assets/ambientbackground.mp3" Condition="Exists('../../assets/ambientbackground.mp3')" Link="assets/ambientbackground.mp3" CopyToOutputDirectory="PreserveNewest"/>
-  <Content Include="../../.tools/imageio_ffmpeg/binaries/*.exe" Link="tools/ffmpeg.exe" CopyToOutputDirectory="PreserveNewest"/>
+  <Content Include="../../assets/ambientbackground.mp3" Condition="'$(PublicRelease)' != 'true' and Exists('../../assets/ambientbackground.mp3')" Link="assets/ambientbackground.mp3" CopyToOutputDirectory="PreserveNewest"/>
+  <Content Include="../../.tools/imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v9.0.2.exe" Condition="Exists('../../.tools/imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v9.0.2.exe')" Link="tools/ffmpeg.exe" CopyToOutputDirectory="PreserveNewest"/>
   <Content Include="../../assets/FFmpeg-GPL.txt" Link="tools/FFmpeg-GPL.txt" CopyToOutputDirectory="PreserveNewest"/>
+  <Content Include="../../packaging/licenses/*.txt" Link="licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
   <Resource Include="../../assets/AdaWong.sprite" Link="AdaWong.sprite"/>
   <Resource Include="../../assets/Midnight.png" Link="Midnight.png"/>
  </ItemGroup>

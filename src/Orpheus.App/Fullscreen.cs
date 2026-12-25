@@ -1,6 +1,5 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using System.Windows.Interop;
-using System.Windows.Shell;
 
 namespace Orpheus;
 
@@ -14,8 +13,13 @@ public partial class MainWindow
     [DllImport("user32.dll")] static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
     [DllImport("user32.dll")] static extern bool SetWindowPos(nint window, nint after, int x, int y, int w, int h, uint flags);
     [DllImport("user32.dll")] static extern bool GetWindowRect(nint window, out Bounds rect);
-    WindowChrome? previousChrome;
-    Rect restoreBounds;
+    [DllImport("user32.dll")] static extern int SetWindowRgn(nint window, nint region, bool redraw);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern nint GetStyle(nint hwnd, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern nint SetStyle(nint hwnd, int index, nint value);
+    [StructLayout(LayoutKind.Sequential)]
+    struct WindowPosition { public nint Hwnd, After; public int X, Y, Width, Height; public uint Flags; }
+    Bounds windowed;
+    nint windowedFrame;
     int screenWidth, screenHeight;
     double zoom = 1;
     bool fill = true;
@@ -23,31 +27,64 @@ public partial class MainWindow
     {
         if (!Video.IsVisible) return;
         var hwnd = new WindowInteropHelper(this).Handle;
-        if (!full)
+        if (!GetWindowRect(hwnd, out var original)) return;
+        bool entering = !full;
+        var target = windowed;
+        if (entering)
         {
             var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
             if (!GetMonitorInfoW(MonitorFromWindow(hwnd, 2), ref info)) return;
-            var screen = info.Screen;
-            screenWidth = screen.Right - screen.Left; screenHeight = screen.Bottom - screen.Top;
-            before = WindowState;
-            restoreBounds = RestoreBounds;
-            previousChrome = WindowChrome.GetWindowChrome(this);
-            full = true; fill = prefs.GetValueOrDefault("fill") != "off"; zoom = 1;
-            WindowState = WindowState.Normal;
-            WindowChrome.SetWindowChrome(this, null);
-            WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
-            // A maximized WPF window can be constrained to the work area above the taskbar.
-            Topmost = true;
-            SetWindowPos(hwnd, -1, screen.Left, screen.Top, screenWidth, screenHeight, 0x0060);
+            windowed = original;
+            target = info.Screen;
+            screenWidth = target.Right - target.Left;
+            screenHeight = target.Bottom - target.Top;
+            fill = prefs.GetValueOrDefault("fill") != "off";
+            zoom = 1;
         }
-        else
+
+        // Keep the existing WPF chrome, HWND and maximized state. Restoring to Normal
+        // first would show the smaller restore rectangle while VLC is still drawing.
+        const uint noActivate = 0x0010, noOwnerZOrder = 0x0200, frameChanged = 0x0020;
+        const int styleIndex = -16, caption = 0x00C00000, thickFrame = 0x00040000;
+        var style = GetStyle(hwnd, styleIndex);
+        if (entering) windowedFrame = style & (caption | thickFrame);
+        // LibVLCSharp sets overlay width and height separately. Give the first resize
+        // both dimensions, scoped to this transition only.
+        int width = target.Right - target.Left, height = target.Bottom - target.Top;
+        nint AlignOverlay(nint handle, int message, nint wp, nint lp, ref bool handled)
         {
-            full = false; Topmost = false;
-            ResizeMode = ResizeMode.CanResize; WindowStyle = WindowStyle.SingleBorderWindow;
-            WindowChrome.SetWindowChrome(this, previousChrome);
-            Left = restoreBounds.Left; Top = restoreBounds.Top; Width = restoreBounds.Width; Height = restoreBounds.Height;
-            WindowState = before;
+            const int positionChanging = 0x0046, noSize = 1;
+            if (message == positionChanging)
+            {
+                var pos = Marshal.PtrToStructure<WindowPosition>(lp);
+                if ((pos.Flags & noSize) == 0)
+                {
+                    pos.Width = width; pos.Height = height;
+                    Marshal.StructureToPtr(pos, lp, false);
+                }
+            }
+            return 0;
         }
+        var layer = PresentationSource.FromVisual(Overlay) as HwndSource;
+        if (layer?.Handle == hwnd) layer = null;
+        layer?.AddHook(AlignOverlay);
+        try
+        {
+            SetStyle(hwnd, styleIndex, entering ? style & ~windowedFrame : style | windowedFrame);
+            full = entering;
+            if (!SetWindowPos(hwnd, entering ? -1 : -2, target.Left, target.Top,
+                width, height, noActivate | noOwnerZOrder | frameChanged))
+            {
+                SetStyle(hwnd, styleIndex, style);
+                full = !entering;
+                return;
+            }
+            Topmost = entering;
+            // WindowChrome clips maximized windows to the work area above the taskbar.
+            if (entering && WindowState == WindowState.Maximized) SetWindowRgn(hwnd, 0, true);
+            UpdateLayout();
+        }
+        finally { layer?.RemoveHook(AlignOverlay); }
         ApplyFraming(); Overlay.Focus(); Reveal();
     }
     void ApplyFraming()
