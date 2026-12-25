@@ -1,4 +1,4 @@
-﻿namespace Orpheus;
+namespace Orpheus;
 
 public partial class MainWindow
 {
@@ -21,20 +21,60 @@ public partial class MainWindow
     void SetupPlayback()
     {
         System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage += PlayerMessage;
-        engine = Task.Run(() => new VlcEngine(status => decoder = status));
+        var initialBands = CurrentBands();
+        engine = Task.Run(() =>
+        {
+            var native = new VlcEngine(status => decoder = status);
+            if (initialBands != null) native.SetEqualizer(initialBands);
+            return native;
+        });
         if (int.TryParse(prefs.GetValueOrDefault("volume"), out var v)) volume = v;
         TopBar.Children.Add(GlyphButton("\uE72B", "Back to library", Stop));
-        now = Text("", 15); now.VerticalAlignment = VerticalAlignment.Center; now.Margin = new(8, 0, 24, 0); now.MaxWidth = Math.Max(300, ActualWidth - 210); now.TextWrapping = TextWrapping.Wrap; Overlay.SizeChanged += (_, _) => now.MaxWidth = Math.Max(300, Overlay.ActualWidth - 210); TopBar.Children.Add(now);
-        void Add(string glyph, string name, Action action) => Transport.Children.Add(GlyphButton(glyph, name, action));
-        Add("\uE892", "Previous", () => Step(-1)); Add("\uE7A7", "Back 10 seconds", () => Seek(-10000));
-        pause = GlyphButton("\uE769", "Play or pause", Toggle); Transport.Children.Add(pause);
-        Add("\uE7A6", "Forward 10 seconds", () => Seek(10000)); Add("\uE893", "Next", () => Step(1));
-        Add("\uE767", "Mute", Mute);
-        level = new Slider { Width = 108, Maximum = 100, Value = volume, IsMoveToPointEnabled = true };
-        AutomationProperties.SetName(level, "Volume"); level.ValueChanged += (_, _) => SetVolume((int)level.Value); Transport.Children.Add(level);
-        Add("\uE8D6", "Audio tracks", () => Picker(true)); Add("\uE7F0", "Subtitles", () => Picker(false));
-        Add("\uE916", "Speed", Speed); Add("\uE740", "Fullscreen", Fullscreen); Add("\uE91B", "Fit, fill or zoom (Z)", CycleFraming);
-        WireSeek(Timeline);
+        now = Text("", 15); now.VerticalAlignment = VerticalAlignment.Center; now.Margin = new(8, 0, 24, 0); now.MaxWidth = Math.Max(300, ActualWidth - 210); now.TextWrapping = TextWrapping.Wrap; Overlay.SizeChanged += (_, _) => now.MaxWidth = Math.Max(300, Overlay.ActualWidth - 310); TopBar.Children.Add(now);
+        TopBar.Children.Add(Btn("Pets", PetMenu));
+        PlaybackBar.IsVisibleChanged += (_, _) => Companion.Margin = new(0, 0, 28, PlaybackBar.IsVisible ? 154 : 22);
+        void Add(StackPanel group, string glyph, string name, Action action) => group.Children.Add(GlyphButton(glyph, name, action));
+        Add(Transport, "\uE892", "Previous", () => Step(-1)); Add(Transport, "\uE7A7", "Back 10 seconds", () => Seek(-10000));
+        pause = GlyphButton("\uE769", "Play or pause", Toggle);
+        pause.Width = pause.Height = 54;
+        pause.FontSize = 23;
+        pause.Background = new SolidColorBrush(Color.FromArgb(226, 220, 236, 255));
+        pause.Foreground = new SolidColorBrush(Color.FromRgb(10, 23, 41));
+        pause.Margin = new(8, 0, 8, 0);
+        Transport.Children.Add(pause);
+        Add(Transport, "\uE7A6", "Forward 10 seconds", () => Seek(10000)); Add(Transport, "\uE893", "Next", () => Step(1));
+        Add(VolumeControls, "\uE767", "Mute", Mute);
+        level = new Slider { Width = 108, Cursor = Cursors.Hand, Maximum = 100, Value = volume, IsMoveToPointEnabled = true };
+        AutomationProperties.SetName(level, "Volume"); level.ValueChanged += (_, _) => SetVolume((int)level.Value); VolumeControls.Children.Add(level);
+        Add(ViewControls, "\uE8D6", "Audio tracks", () => Picker(true)); Add(ViewControls, "\uE7F0", "Subtitles", () => Picker(false));
+        Add(ViewControls, "\uE916", "Speed", Speed); Add(ViewControls, "\uE740", "Fullscreen", Fullscreen); Add(ViewControls, "\uE91B", "Fit, fill or zoom (Z)", CycleFraming);
+        PlaybackBar.IsVisibleChanged += (_, _) => WallClock.Margin = new(28, 0, 0, PlaybackBar.IsVisible ? 154 : 26);
+        PlaybackBar.MouseEnter += (_, _) => Animate(BarShade, OpacityProperty, BarShade.Opacity, 1, 140);
+        PlaybackBar.MouseLeave += (_, _) => Animate(BarShade, OpacityProperty, BarShade.Opacity, 0, 150);
+        Timeline.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (!Timeline.CaptureMouse()) return;
+            e.Handled = true;
+            PreviewPosition(e.GetPosition(Timeline));
+        };
+        Timeline.PreviewMouseMove += (_, e) =>
+        {
+            if (!Timeline.IsMouseCaptured || e.LeftButton == MouseButtonState.Pressed)
+                PreviewPosition(e.GetPosition(Timeline));
+        };
+        Timeline.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            if (!Timeline.IsMouseCaptured) return;
+            PreviewPosition(e.GetPosition(Timeline));
+            Timeline.ReleaseMouseCapture();
+            player?.Seek((long)Timeline.Value);
+            e.Handled = true;
+        };
+        Timeline.PreviewKeyUp += (_, e) =>
+        {
+            if (e.Key is Key.PageUp or Key.PageDown or Key.Home or Key.End)
+                player?.Seek((long)Timeline.Value);
+        };
         idleTimer.Tick += (_, _) =>
         {
             if (!Video.IsVisible || closingLayer) { idleTimer.Stop(); return; }
@@ -44,6 +84,21 @@ public partial class MainWindow
         Overlay.PreviewMouseDown += (_, _) => Reveal();
         Overlay.PreviewMouseUp += (_, _) => Reveal();
         timer.Tick += (_, _) => Tick(); timer.Start();
+    }
+    void PreviewPosition(Point point)
+    {
+        // Use the track's thumb geometry so clicks and drags agree at both ends.
+        if (Timeline.Template.FindName("PART_Track", Timeline) is not System.Windows.Controls.Primitives.Track track) return;
+        double thumb = track.Thumb.ActualWidth;
+        if (track.ActualWidth <= thumb) return;
+        double x = Timeline.TranslatePoint(point, track).X;
+        double fraction = Math.Clamp((x - thumb / 2) / (track.ActualWidth - thumb), 0, 1);
+        long position = (long)Math.Round(fraction * Timeline.Maximum);
+        Timeline.ToolTip = Clock(position);
+        if (!Timeline.IsMouseCaptured) return;
+        Timeline.Value = position;
+        Elapsed.Text = Clock(position);
+        Remaining.Text = "−" + Clock((long)Timeline.Maximum - position);
     }
     void WireSeek(Slider s)
     {
@@ -65,11 +120,13 @@ public partial class MainWindow
         long ticket = ++launch;
         if (player?.Current is { Audio: true } && !t.Audio) { savedSongs = [.. player.Queue]; songIndex = player.Index; }
         opening = true; SilenceMenu(); player?.Stop();
+        StopPet();
         shown = false;
         if (!t.Audio)
         {
+            Timeline.IsEnabled = false;
             EnterVideo();
-            Cover.Background = new ImageBrush(Wall.Source) { Stretch = Stretch.UniformToFill }; Cover.BeginAnimation(OpacityProperty, null); Cover.Opacity = 1;
+            Cover.BeginAnimation(OpacityProperty, null); Cover.Opacity = 1;
             now.Text = "Opening    /    " + t.Caption; Reveal();
         }
         else
@@ -101,8 +158,10 @@ public partial class MainWindow
     void Tick()
     {
         AmbienceTick();
-        if (player?.Current is not { } t) return;
+        if (player?.Current is not { } t) { RenderProgress(false); return; }
         var f = player.Read(); long time = Environment.TickCount64;
+        RenderProgress(!Reduced && WindowState != WindowState.Minimized && f.Ready && f.Playing && !f.Paused &&
+            (t.Audio ? songSeek?.IsVisible == true : Timeline.IsVisible));
         if (QueuePolicy.Advance(player.Session, f.Session, f.Ended))
         {
             int i = player.Index; var q = player.Queue;
@@ -128,13 +187,16 @@ public partial class MainWindow
         if (!shown && f.Ready)
         {
             shown = true; if (full) ApplyFraming(); player.Volume(muted ? 0 : volume); playingTitle = t.Season >= 0 ? t.Title + "    /    " + t.Caption : t.Label; now.Text = playingTitle;
-            Animate(Cover, OpacityProperty, 1, 0, 430); Reveal();
+            Animate(Cover, OpacityProperty, 1, 0, 210); Reveal();
         }
         if (shown && time - saved >= 5000 && f.Playing) { player.Record(f); saved = time; }
         if (t.Audio) { UpdateSong(f); return; }
+        UpdatePet(t, f);
+        if (WallClock.IsVisible) WallClock.UpdateTime();
         if (!Timeline.IsMouseCaptureWithin)
         {
-            Timeline.IsEnabled = f.Seekable && f.Length > 0; Timeline.Maximum = Math.Max(1, f.Length); Timeline.Value = Math.Max(0, f.Time);
+            Timeline.IsEnabled = f.Seekable && f.Length > 0; Timeline.Maximum = Math.Max(1, f.Length);
+            if (!renderingProgress) Timeline.Value = Math.Max(0, f.Time);
             Elapsed.Text = Clock(f.Time); Remaining.Text = "−" + Clock(f.Length - f.Time);
         }
         pause.Content = f.Paused ? "\uE768" : "\uE769";
@@ -162,13 +224,16 @@ public partial class MainWindow
     }
     void Stop()
     {
+        StopPet();
         launch++; opening = false; player?.Stop(); nextTimer.Stop();
         ExitVideo(); Mini.Visibility = Collapsed;
-        Refresh(); Animate(Browse, OpacityProperty, .45, 1, 450);
+        Refresh(); Animate(Browse, OpacityProperty, .45, 1, 190);
         if (Actions.Children.Count > 0 && Stage.IsVisible) Actions.Children[0].Focus();
     }
     void Shutdown()
     {
+        StopPet();
+        RenderProgress(false);
         System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage -= PlayerMessage;
         launch++; idleTimer.Stop(); timer.Stop(); nextTimer.Stop(); player?.Stop(); menu.Close();
         if (engine.IsCompletedSuccessfully) engine.Result.Dispose();
@@ -186,6 +251,7 @@ public partial class MainWindow
     {
         if (player?.Current == null) return;
         var menu = new ContextMenu { PlacementTarget = Chrome };
+        if (audio) menu.Items.Add(EqualizerMenu());
         foreach (var entry in player.Tracks(audio))
         {
             var item = new MenuItem { Header = entry.Name }; item.Click += (_, _) => player.Choose(audio, entry.Id); menu.Items.Add(item);

@@ -1,4 +1,4 @@
-﻿namespace Orpheus;
+namespace Orpheus;
 
 public partial class MainWindow
 {
@@ -70,6 +70,14 @@ public partial class MainWindow
             left.Children.Add(art);
             var label = Text(active ? song.Label : song.Title, 28); label.Width = left.Width - 18; left.Children.Add(new Viewbox { StretchDirection = StretchDirection.DownOnly, MaxHeight = 84, HorizontalAlignment = HorizontalAlignment.Left, Child = label });
             left.Children.Add(Text(song.Artist, 16));
+            if (album != null)
+            {
+                var description = Text("", 14);
+                description.MaxHeight = 42;
+                description.TextTrimming = TextTrimming.CharacterEllipsis;
+                left.Children.Add(description);
+                Describe(album, song, description);
+            }
             if (active)
             {
                 songTime = Text("", 13); songSeek = new Slider { IsMoveToPointEnabled = true, Width = 185 }; WireSeek(songSeek); left.Children.Add(Row(songSeek, songTime));
@@ -82,6 +90,7 @@ public partial class MainWindow
             else if (current != null) left.Children.Add(Row(Btn("Play", () => PlayShelf(current, song), "Primary"), Btn("Tracks", () => Details(current)), GlyphButton("\uE712", "More", () => More(current))));
         }
         var contents = new StackPanel();
+        contents.Children.Add(Btn("Audio equalizer", EqualizerSheet));
         var sidePanel = new Border
         {
             Style = (Style)FindResource("Glass"),
@@ -89,7 +98,7 @@ public partial class MainWindow
             Width = Math.Clamp(ActualWidth * .40, 375, 660),
             Padding = new(16),
             HorizontalAlignment = HorizontalAlignment.Right,
-            Child = new ScrollViewer { Content = contents, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
+            Child = new WheelViewer { Content = contents, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
         };
         Music.Children.Add(sidePanel);
         if (savedSongs.Count > 0) contents.Children.Add(Btn("Return to previous queue", () => Start(savedSongs, songIndex)));
@@ -129,7 +138,8 @@ public partial class MainWindow
             return;
         }
         if (songSeek == null || songSeek.IsMouseCaptureWithin) return;
-        songSeek.Maximum = Math.Max(1, frame.Length); songSeek.Value = Math.Max(0, frame.Time);
+        songSeek.Maximum = Math.Max(1, frame.Length);
+        if (!renderingProgress) songSeek.Value = Math.Max(0, frame.Time);
         songTime!.Text = Clock(frame.Time) + " / " + Clock(frame.Length);
         songPause!.Content = frame.Paused ? "\uE768" : "\uE769";
     }

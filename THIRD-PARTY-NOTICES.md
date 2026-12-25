@@ -1,4 +1,14 @@
-﻿# Orpheus component notices
+# Orpheus component notices
+Additional offline images come from the NASA Image and Video Library and the U.S. National Park Service via Wikimedia Commons.
+User-directed image imports can use [Pinterest](https://www.pinterest.com/), [Wallhaven](https://wallhaven.cc/), [Wallpapers.com](https://wallpapers.com/), TMDB and fanart.tv. Imported images are stored locally and excluded from the release.
+
+- [NASA - Earthrise](https://images-assets.nasa.gov/image/as08-14-2383/as08-14-2383~orig.jpg)
+- [NASA - Mars panorama](https://images-assets.nasa.gov/image/PIA03623/PIA03623~orig.jpg)
+- [NASA - Milky Way](https://images-assets.nasa.gov/image/PIA12348/PIA12348~orig.jpg)
+- [NASA - Small Magellanic Cloud](https://images-assets.nasa.gov/image/PIA16884/PIA16884~orig.jpg)
+- [NASA - Crab Nebula](https://images-assets.nasa.gov/image/PIA17563/PIA17563~orig.jpg)
+- [National Park Service - Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_Prismatic_Spring_(aerial)_(9951906d-3887-48a1-a230-096a47152b23).jpg)
+- [National Park Service - Reflection Pond](https://commons.wikimedia.org/wiki/File:Reflection_Pond_is_a_popular_spot_to_capture_a_mirror_image_of_Denali_(2d26d223-1dd8-b71c-07c9-23f9b774bbb9).jpg)
 
 Personal development build for Windows x64. No distribution clearance implied.
 
@@ -20,4 +30,7 @@ The Midnight background was generated for this project. Segoe fonts are supplied
 - [Photo 1519608487953-e999c86e7455](https://images.unsplash.com/photo-1519608487953-e999c86e7455)
 - [Photo 1519681393784-d120267933ba](https://images.unsplash.com/photo-1519681393784-d120267933ba)
 
-Online artwork is retrieved on demand. Series data and pictures come from [TVmaze](https://www.tvmaze.com/api) under its [CC BY-SA terms](https://creativecommons.org/licenses/by-sa/4.0/). Movie titles come from [Cinemeta](https://v3-cinemeta.strem.io/manifest.json) and images from [MetaHub](https://images.metahub.space/). Rights in individual studio images remain with their owners. Cached files are local to the profile and excluded from the release.
+The optional Ada Wong companion uses a pixel sprite adapted from the user-supplied `assets/ada wong.gif`. The original artwork and character belong to their respective rights holders.
+
+Online artwork is retrieved on demand. Series data and pictures come from [TVmaze](https://www.tvmaze.com/api) under its [CC BY-SA terms](https://creativecommons.org/licenses/by-sa/4.0/). Movie titles come from [Cinemeta](https://v3-cinemeta.strem.io/manifest.json) and images from [MetaHub](https://images.metahub.space/). Movie trailer thumbnails come from [YouTube](https://www.youtube.com/) using trailer IDs supplied by Cinemeta. Rights in individual studio images remain with their owners. Cached files are local to the profile and excluded from the release.
+Optional Full HD backdrops are available from [TMDB](https://www.themoviedb.org/) and [fanart.tv](https://fanart.tv/) with user-configured credentials. This product uses the TMDB API but is not endorsed or certified by TMDB.

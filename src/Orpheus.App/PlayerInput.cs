@@ -19,7 +19,9 @@ public partial class MainWindow
         closingLayer = false;
         aspectIndex = cropIndex = 0; rate = 1; deinterlace = false;
         Overlay.IsHitTestVisible = true; Overlay.Visibility = Visible;
-        Video.Visibility = Visible; Browse.IsEnabled = false;
+        WallClock.Visibility = prefs.GetValueOrDefault("videoClock") == "off" ? Collapsed : Visible;
+        WallClock.UpdateTime();
+        VideoStage.Visibility = Visible; Browse.IsEnabled = false;
         if (videoLayer != null && !videoLayer.IsVisible) videoLayer.Show();
     }
     void BindLayer()
@@ -49,7 +51,7 @@ public partial class MainWindow
         Overlay.IsHitTestVisible = false;
         Chrome.Visibility = Collapsed;
         Overlay.Visibility = Collapsed;
-        Video.Visibility = Collapsed;
+        VideoStage.Visibility = Collapsed;
         // VideoView's owned window normally hides on Unloaded, not on Visibility.Collapsed.
         if (videoLayer is { IsVisible: true }) videoLayer.Hide();
         Browse.IsEnabled = true;

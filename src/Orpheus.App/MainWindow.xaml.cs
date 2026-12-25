@@ -1,4 +1,4 @@
-﻿namespace Orpheus;
+namespace Orpheus;
 
 public partial class MainWindow : Window
 {
@@ -12,7 +12,7 @@ public partial class MainWindow : Window
     readonly string[] routes = ["Home", "Movies", "Series", "Music", "Library", "Favourites", "Settings"];
     int route;
     bool ready, privacy;
-    bool Reduced => !SystemParameters.ClientAreaAnimation || prefs.GetValueOrDefault("motion") == "off";
+    internal bool Reduced => !SystemParameters.ClientAreaAnimation || prefs.GetValueOrDefault("motion") == "off";
     readonly Stack<(int Route, string Id, string Query)> back = new();
     readonly DispatcherTimer toastTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     CancellationTokenSource sheetWork = new();
@@ -46,17 +46,17 @@ public partial class MainWindow : Window
         }
         Arrows.Children.Add(GlyphButton("\uE76B", "Previous title", () => Move(-1)));
         Arrows.Children.Add(GlyphButton("\uE76C", "Next title", () => Move(1)));
-        Search.GotKeyboardFocus += (_, _) => Animate(Capsule, WidthProperty, 276, 348, 300);
-        Search.LostKeyboardFocus += (_, _) => Animate(Capsule, WidthProperty, 348, 276, 300);
+        Search.GotKeyboardFocus += (_, _) => Animate(Capsule, WidthProperty, Capsule.Width, 348, 150);
+        Search.LostKeyboardFocus += (_, _) => Animate(Capsule, WidthProperty, Capsule.Width, 276, 150);
         SizeChanged += (_, _) => { if (ready) { LayoutHome(); if (route == 3) MusicPage(); } };
         Loaded += async (_, _) =>
         {
-            SetupGlass(); SetupPlayback(); ApplyTheme(); ready = true; LayoutHome();
+            SetupDisplayTiming(); SetupGlass(); SetupPlayback(); ApplyTheme(); ready = true; LayoutHome();
             await Reload(prefs.GetValueOrDefault("selected"));
             await OpenPaths(Environment.GetCommandLineArgs().Skip(1).ToArray());
             WatchSources(true); TestDesktop();
         };
-        Closed += (_, _) => { ready = false; sheetWork.Cancel(); pictures.Dispose(); scan?.Cancel(); foreach (var w in watchers) w.Dispose(); tilesWork.Cancel(); glassTimer.Stop(); decode.Cancel(); Shutdown(); };
+        Closed += (_, _) => { ready = false; sheetWork.Cancel(); synopsisWork.Cancel(); pictures.Dispose(); scan?.Cancel(); foreach (var w in watchers) w.Dispose(); tilesWork.Cancel(); glassTimer.Stop(); decode.Cancel(); Shutdown(); };
     }
     void Save(string key, string value) { prefs[key] = value; db.Set("prefs", key, value); }
     void Minimize(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -70,7 +70,7 @@ public partial class MainWindow : Window
         target.BeginAnimation(property, Motion(from, to, ms));
     void Animate(UIElement target, DependencyProperty property, double from, double to, int ms) =>
         target.BeginAnimation(property, Motion(from, to, ms));
-    DoubleAnimation Motion(double from, double to, int ms) => new(from, to, TimeSpan.FromMilliseconds(Reduced ? 1 : ms)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+    DoubleAnimation Motion(double from, double to, int ms) => AtDisplayRate(new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(Reduced ? 1 : ms)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
     Button Btn(string label, Action action, string? style = null)
     {
         var b = new Button { Content = label.Length > 22 ? new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, Margin = new(0, 4, 0, 4) } : label };
@@ -102,10 +102,10 @@ public partial class MainWindow : Window
     {
         if (!Modal.IsVisible) restoreFocus = Keyboard.FocusedElement;
         sheetWork.Cancel(); sheetWork = new();
-        Toast.Visibility = Collapsed; Panel.Children.Clear(); Footer.Children.Clear(); SheetTitle.Text = title; Scroll.ScrollToTop();
+        Toast.Visibility = Collapsed; Panel.Children.Clear(); Footer.Children.Clear(); SheetTitle.Text = title; Scroll.StopWheel(); Scroll.ScrollToTop();
         RefreshGlass(); Sheet.Width = Math.Min(560, ActualWidth * .58); Modal.Visibility = Visible; Browse.IsHitTestVisible = false; KeyboardNavigation.SetTabNavigation(Browse, KeyboardNavigationMode.None);
-        Sheet.RenderTransform = new TranslateTransform(); Animate((TranslateTransform)Sheet.RenderTransform, TranslateTransform.YProperty, 20, 0, 320);
-        Animate(Sheet, OpacityProperty, 0, 1, 260);
+        Sheet.RenderTransform = new TranslateTransform(); Animate((TranslateTransform)Sheet.RenderTransform, TranslateTransform.YProperty, 14, 0, 165);
+        Animate(Sheet, OpacityProperty, 0, 1, 120);
         Dispatcher.InvokeAsync(() => Sheet.MoveFocus(new(FocusNavigationDirection.First)), DispatcherPriority.Loaded);
     }
     void Dismiss(object? sender = null, RoutedEventArgs? e = null)
@@ -142,7 +142,7 @@ public partial class MainWindow : Window
     void Refresh(string? id = null)
     {
         var shift = (TranslateTransform)Indicator.RenderTransform;
-        Animate(shift, TranslateTransform.YProperty, shift.Y, route * 48, 280);
+        Animate(shift, TranslateTransform.YProperty, shift.Y, route * 48, 145);
         for (int i = 0; i < Routes.Children.Count; i++) ((Button)Routes.Children[i]).Foreground = i == route ? Brushes.Black : Brushes.White;
         Hint.Visibility = Search.Text.Length > 0 ? Collapsed : Visible;
         string q = Search.Text.Trim();
@@ -171,13 +171,16 @@ public partial class MainWindow : Window
         SetArt(x?.Info ?? HomeArt(), selected?.Cover);
         if (route == 3) { MusicPage(); return; }
         DataContext = HomeModel.Create(x, selected, routes[route], Search.Text, library.Count); FitHeading();
+        Summary.Visibility = Visible;
+        Summary.ToolTip = null;
+        Summary.Text = ((HomeModel)DataContext).Description;
+        Describe(x, selected, Summary);
         Actions.Children.Clear();
         Heading.ContextMenu = null; Episode.Visibility = Watch.Visibility = Collapsed;
         if (x == null)
         {
             Actions.Children.Add(Primary("\uE8E5", "Open file", OpenFile));
             Actions.Children.Add(Btn("Add folder", PickFolder));
-            Actions.Children.Add(GlyphButton("\uE91B", "Artwork Studio", () => Studio(null)));
             if (library.Count > 0) Actions.Children.Add(Btn("Library", () => Navigate(4)));
         }
         else
@@ -193,14 +196,13 @@ public partial class MainWindow : Window
             Actions.Children.Add(Primary("\uE768", state.Resume > 0 ? "Resume" : "Play", () => PlayShelf(x, t)));
             Actions.Children.Add(Btn(x.Type == Kind.Series ? "Episodes" : "Details", () => Details(x)));
             Actions.Children.Add(GlyphButton(x.Info.Favourite ? "\uEB52" : "\uEB51", "Toggle favourite", () => Favourite(x)));
-            Actions.Children.Add(GlyphButton("\uE91B", "Artwork Studio", () => Studio(x)));
             Actions.Children.Add(GlyphButton("\uE712", "More", () => More(x)));
             Heading.ContextMenu = MenuFor(x);
         }
         Strip.Visibility = visible.Count > 0 ? Visible : Collapsed;
         Section.Text = route == 0 ? (Search.Text != "" ? "Search results" : "Your library") : routes[route];
         Arrows.Visibility = visible.Count > 1 ? Visible : Collapsed;
-        Animate(Hero, OpacityProperty, .45, 1, 260); DrawTiles(); RefreshGlass();
+        Animate(Hero, OpacityProperty, .45, 1, 135); DrawTiles(); RefreshGlass();
     }
     Button Primary(string glyph, string name, Action action)
     {
@@ -219,7 +221,7 @@ public partial class MainWindow : Window
         Stage.Margin = new(Math.Max(115, ActualWidth * .115), 78, 44, small ? 15 : 30);
         Hero.Width = Math.Max(425, ActualWidth * .43); Heading.FontSize = small ? 48 : Math.Clamp(ActualWidth * .055, 54, 88);
         Heading.LineHeight = Heading.FontSize * 1.1; Heading.MaxHeight = double.PositiveInfinity; FitHeading();
-        Summary.MaxHeight = small ? 26 : 52; Frame(); DrawTiles();
+        Summary.MaxHeight = small ? 52 : 77; Frame(); DrawTiles();
     }
     void DrawTiles()
     {
@@ -230,8 +232,8 @@ public partial class MainWindow : Window
         {
             bool active = item == current;
             var b = Btn(item.Title, () => Select(item));
-            b.Width = width; b.Height = width * .55; b.Padding = new(0); b.Margin = new(4, 3, 10, 3); b.Background = Brushes.Transparent;
-            var surface = new Border { CornerRadius = new(14), BorderThickness = new(active ? 2 : 1), BorderBrush = active ? Brushes.White : (Brush)FindResource("Edge"), Background = new ImageBrush(Thumbnail(item)) { Stretch = Stretch.UniformToFill } };
+            b.Width = width; b.Height = width * 9 / 16; b.Padding = new(0); b.Margin = new(4, 3, 10, 3); b.Background = Brushes.Transparent;
+            var surface = new Border { CornerRadius = new(14), Background = new ImageBrush(Thumbnail(item)) { Stretch = Stretch.Uniform } };
             LoadTile(item, surface, tilesWork.Token); surface.Child = new Border
             {
                 CornerRadius = new(12),
@@ -239,9 +241,10 @@ public partial class MainWindow : Window
                 Child = new Viewbox { StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(11, 6, 11, 7), Child = new TextBlock { Text = item.Title, Width = width - 28, TextWrapping = TextWrapping.Wrap, FontSize = 15 } }
             };
             b.Tag = "Image"; b.ToolTip = item.Title; b.Content = surface; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Stretch;
+            System.Windows.Controls.Primitives.Selector.SetIsSelected(b, active);
             b.Opacity = active ? 1 : .74; b.ContextMenu = MenuFor(item); b.RenderTransformOrigin = new(.5, .5);
             var scale = new ScaleTransform(); b.RenderTransform = scale;
-            void Lift(double v) { Animate(scale, ScaleTransform.ScaleXProperty, scale.ScaleX, v, 220); Animate(scale, ScaleTransform.ScaleYProperty, scale.ScaleY, v, 220); }
+            void Lift(double v) { Animate(scale, ScaleTransform.ScaleXProperty, scale.ScaleX, v, 105); Animate(scale, ScaleTransform.ScaleYProperty, scale.ScaleY, v, 105); }
             b.MouseEnter += (_, _) => Lift(1.035); b.MouseLeave += (_, _) => Lift(1);
             Tiles.Children.Add(b);
         }
@@ -256,8 +259,8 @@ public record HomeModel(string Kicker, string Title, string Description)
         string kind = x.Type switch { Kind.Movies => "MOVIE", Kind.Series => "TV SERIES", Kind.Music => "ALBUM", _ => "PLAYLIST" };
         var year = x.Info.Year != "" ? x.Info.Year : t.Year;
         int seasons = x.Items.Select(y => y.Season).Distinct().Count();
-        string info = x.Type == Kind.Movies ? (t.Duration > 0 ? $"{Math.Ceiling(t.Duration / 60000d)} min   ·   " : "") + Path.GetExtension(t.Path)[1..].ToUpperInvariant() :
+        string info = x.Type == Kind.Movies ? (t.Duration > 0 ? $"{Math.Ceiling(t.Duration / 60000d)} min   ·   " : "") + Path.GetExtension(t.Path).TrimStart('.').ToUpperInvariant() :
             x.Type == Kind.Series ? $"{seasons} season{(seasons == 1 ? "" : "s")}   ·   {x.Items.Length} episode{(x.Items.Length == 1 ? "" : "s")}" : $"{x.Items.Length} items";
-        return new(kind + (year == "" ? "" : "     /     " + year), x.Title, x.Info.Plot != "" ? x.Info.Plot : info);
+        return new(kind + (year == "" ? "" : "     /     " + year) + "     /     " + info, x.Title, x.Info.Plot);
     }
 }

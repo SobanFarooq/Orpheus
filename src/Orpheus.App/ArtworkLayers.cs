@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Media.Effects;
 namespace Orpheus;
@@ -6,6 +6,7 @@ namespace Orpheus;
 public partial class MainWindow
 {
     BitmapSource? frosted;
+    ImageSource? frostedSource;
     readonly DispatcherTimer glassTimer = new() { Interval = TimeSpan.FromMilliseconds(90) };
     void SetupGlass()
     {
@@ -14,9 +15,18 @@ public partial class MainWindow
             glassTimer.Stop();
             if (Wall.Source == null || ActualWidth < 1 || ActualHeight < 1) return;
             int w = 360, h = Math.Max(1, (int)(360 * ActualHeight / ActualWidth));
-            var sample = new Image { Source = Wall.Source, Width = w, Height = h, Stretch = Stretch.Fill, Effect = new BlurEffect { Radius = 8 } };
-            sample.Measure(new Size(w, h)); sample.Arrange(new Rect(0, 0, w, h));
-            var buffer = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); buffer.Render(sample); buffer.Freeze(); frosted = buffer;
+            // Opening a sheet or changing tint only needs new crops of the same blur.
+            if (Wall.Source != frostedSource || frosted?.PixelHeight != h)
+            {
+                var sample = new Image { Source = Wall.Source, Width = w, Height = h, Stretch = Stretch.Fill, Effect = new BlurEffect { Radius = 8 } };
+                sample.Measure(new Size(w, h)); sample.Arrange(new Rect(0, 0, w, h));
+                var buffer = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+                buffer.Render(sample);
+                buffer.Freeze();
+                frostedSource = Wall.Source;
+                frosted = buffer;
+                SoftFill.Source = buffer;
+            }
             GlassAt(Rail); GlassAt(Capsule); GlassAt(Sheet); GlassAt(Mini);
             foreach (var button in Actions.Children.OfType<Button>().Skip(1)) GlassAt(button);
             foreach (var panel in Music.Children.OfType<Border>()) GlassAt(panel);
@@ -45,7 +55,7 @@ public partial class MainWindow
             dc.DrawRectangle(new ImageBrush(frosted) { Viewbox = region, Stretch = Stretch.Fill }, null, rect);
             var tint = ((SolidColorBrush)FindResource("Tint")).Color;
             bool deep = target == Sheet || target.Parent == Music;
-            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)Math.Min(255, tint.A + (deep ? 64 : 12)), deep ? (byte)16 : (byte)26, deep ? (byte)32 : (byte)46, deep ? (byte)53 : (byte)69)), null, rect);
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)Math.Min(255, tint.A + (deep ? 64 : 12)), tint.R, tint.G, tint.B)), null, rect);
             dc.DrawRectangle(new LinearGradientBrush(Color.FromArgb(deep ? (byte)25 : (byte)57, 220, 240, 255), Color.FromArgb(35, 0, 8, 25), 74), null, rect);
         }
         if (target is Border b) b.Background = new DrawingBrush(group);
@@ -68,13 +78,13 @@ public partial class MainWindow
                     image = await Task.Run(() => ShellPicture.Read(item.Path), token);
                     if (image == null || token.IsCancellationRequested) return;
                     if (frames.Count >= 40) frames.Remove(frames.Keys.First());
-                    frames[item.Key] = image;
+                    frames[item.Key] = image = WideArt(image, 400);
                 }
                 finally { extraction.Release(); }
             }
             catch (OperationCanceledException) { return; }
         }
-        if (!token.IsCancellationRequested) surface.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+        if (!token.IsCancellationRequested) surface.Background = new ImageBrush(image) { Stretch = Stretch.Uniform };
     }
 }
 // Request a thumbnail only. Do not substitute the registered application's icon.

@@ -1,4 +1,4 @@
-﻿using LibVLCSharp.Shared;
+using LibVLCSharp.Shared;
 using System.Collections.Concurrent;
 
 namespace Orpheus;
@@ -13,6 +13,12 @@ public sealed class VlcEngine : IPlaybackEngine
     Media? media;
     volatile Frame frame = Empty(0);
     volatile (int Id, string Name)[] audioTracks = [], subtitles = [];
+    public sealed record CaptionState(int Track, int Stream, string? External, long DelayMs);
+    volatile CaptionState caption = new(-1, -1, null, 0);
+    public CaptionState Caption => caption;
+    readonly Dictionary<int, string> externalTracks = [];
+    string? pendingSubtitle;
+    int[] embedded = [];
     volatile bool idle = true;
     public bool Idle => idle;
     public nint Surface { get; set; }
@@ -23,6 +29,29 @@ public sealed class VlcEngine : IPlaybackEngine
     long session, requested, nextTracks;
     bool audio, disposed, started;
     int gain = 75;
+    int[]? equalizer;
+
+    public void SetEqualizer(int[]? bands)
+    {
+        if (disposed) return;
+        if (bands is { Length: not 10 }) throw new ArgumentException("Expected ten bands.", nameof(bands));
+        var snapshot = bands?.Select(value => Math.Clamp(value, -12, 12)).ToArray();
+        work.Add(() =>
+        {
+            equalizer = snapshot;
+            if (player != null) ApplyEqualizer(player);
+        });
+    }
+
+    void ApplyEqualizer(MediaPlayer target)
+    {
+        if (equalizer == null) { target.UnsetEqualizer(); return; }
+        using var filter = new Equalizer();
+        // Leave headroom for boosted bands.
+        filter.SetPreamp(-Math.Max(0, equalizer.Max()));
+        for (int i = 0; i < equalizer.Length; i++) filter.SetAmp(equalizer[i], (uint)i);
+        target.SetEqualizer(filter);
+    }
     static Frame Empty(long id) => new(id, 0, 0, false, false, false, false, false, false);
 
     public VlcEngine(Action<string> diagnostics)
@@ -65,6 +94,8 @@ public sealed class VlcEngine : IPlaybackEngine
             started = true;
             if (!audio)
             {
+                // Snapshot before a later AddSlave can change the track list.
+                embedded = media!.Tracks.Where(t => t.TrackType == TrackType.Text).Select(t => t.Id).ToArray();
                 uint w = 0, h = 0;
                 p.Size(0, ref w, ref h);
                 Width = (int)w; Height = (int)h;
@@ -76,6 +107,20 @@ public sealed class VlcEngine : IPlaybackEngine
             nextTracks = Environment.TickCount64 + 1500;
             audioTracks = p.AudioTrackDescription.Select(x => (x.Id, x.Name)).ToArray();
             subtitles = p.SpuDescription.Select(x => (x.Id, x.Name)).ToArray();
+        }
+        if (started && !audio)
+        {
+            int id = p.Spu;
+            int index = Array.IndexOf(embedded, id);
+            if (id >= 0 && index < 0 && pendingSubtitle != null && id != caption.Track)
+            {
+                externalTracks[id] = pendingSubtitle;
+                pendingSubtitle = null;
+            }
+            long delay = p.SpuDelay / 1000;
+            var path = externalTracks.GetValueOrDefault(id);
+            if (id != caption.Track || delay != caption.DelayMs || index != caption.Stream || path != caption.External)
+                caption = new(id, index, path, delay);
         }
         var result = new Frame(session, started ? time : 0, p.Length, state == VLCState.Playing, state == VLCState.Paused,
             started, p.IsSeekable, state == VLCState.Ended, state == VLCState.Error);
@@ -94,6 +139,8 @@ public sealed class VlcEngine : IPlaybackEngine
         {
             if (Interlocked.Read(ref requested) != id) return;
             Release();
+            embedded = []; externalTracks.Clear(); pendingSubtitle = null;
+            caption = new(-1, -1, null, 0);
             session = id; lastSubtitle = -1; started = false; audio = file.Audio; nextTracks = 0;
             Width = Height = 0; Crop = null;
             if (!File.Exists(file.Path)) throw new FileNotFoundException();
@@ -103,6 +150,7 @@ public sealed class VlcEngine : IPlaybackEngine
             player = new(lib) { EnableHardwareDecoding = !software, EnableKeyInput = false, EnableMouseInput = false };
             if (!audio) player.Hwnd = hwnd;
             player.Volume = 0;
+            if (equalizer != null) ApplyEqualizer(player);
             if (Interlocked.Read(ref requested) == id && !player.Play(media)) throw new IOException();
         });
     }
@@ -122,7 +170,7 @@ public sealed class VlcEngine : IPlaybackEngine
     public void Seek(long ms) => Send(p => p.Time = ms);
     public void Volume(int value) { Volatile.Write(ref gain, value); Send(p => { if (started) p.Volume = value; }); }
     public void Speed(float rate) => Send(p => p.SetRate(rate));
-    public void Subtitle(string path) => Send(p => { p.AddSlave(MediaSlaveType.Subtitle, new Uri(path).AbsoluteUri, true); nextTracks = 0; });
+    public void Subtitle(string path) => Send(p => { if (p.AddSlave(MediaSlaveType.Subtitle, new Uri(path).AbsoluteUri, true)) pendingSubtitle = path; nextTracks = 0; });
     public (int, string)[] Tracks(bool audio) => audio ? audioTracks : subtitles;
     public void Choose(bool audio, int id) => Send(p => { if (audio) p.SetAudioTrack(id); else p.SetSpu(id); });
     int lastSubtitle = -1;

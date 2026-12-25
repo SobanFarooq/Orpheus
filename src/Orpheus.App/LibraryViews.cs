@@ -1,4 +1,4 @@
-﻿namespace Orpheus;
+namespace Orpheus;
 
 public partial class MainWindow
 {
@@ -157,7 +157,13 @@ public partial class MainWindow
         Panel.Children.Add(Btn("Open file location", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "/select,\"" + x.Items[0].Path + "\"") { UseShellExecute = true })));
         if (x.Info.Provider != null) Panel.Children.Add(Btn("Unmatch", () => { Dismiss(); Update(x, x.Info with { Name = "", Plot = "", Year = "", Provider = null }); }));
         var name = Field("Custom title", x.Info.Alias);
-        Panel.Children.Add(Btn("Save title", () => { Dismiss(); Update(x, x.Info with { Alias = name.Text.Trim() }); }));
+        var plot = Field("Description", x.Info.Plot);
+        plot.TextWrapping = TextWrapping.Wrap;
+        plot.AcceptsReturn = true;
+        plot.MinHeight = 84;
+        plot.MaxHeight = 180;
+        plot.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        Panel.Children.Add(Btn("Save title and description", () => { Dismiss(); Update(x, x.Info with { Alias = name.Text.Trim(), Plot = plot.Text.Trim() }); }));
         if (x.Id.StartsWith("manual:")) Panel.Children.Add(Btn("Remove playlist", async () =>
         {
             if (MessageBox.Show(this, "Remove this playlist? Files stay on disk.", "Orpheus", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
@@ -197,7 +203,9 @@ public partial class MainWindow
     void Details(Shelf x)
     {
         ShowSheet(x.Title);
-        if (x.Info.Plot != "") Panel.Children.Add(Text(x.Info.Plot));
+        var description = Text("");
+        Panel.Children.Add(description);
+        Describe(x, x.Continue(history), description);
         if (x.Id.StartsWith("manual:")) Footer.Children.Add(Btn("Edit order", () => ManualEditor(x.Items, x.Name, x.Id)));
         else Footer.Children.Add(Btn("Save playlist", () => ManualEditor(x.Items, x.Title)));
         Footer.Children.Add(Btn("More", () => More(x)));

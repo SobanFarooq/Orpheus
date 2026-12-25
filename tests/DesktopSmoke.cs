@@ -9,6 +9,17 @@ public partial class MainWindow
         var samples=Environment.GetEnvironmentVariable("ORPHEUS_SAMPLES");
         if(output==null||samples==null||Environment.GetEnvironmentVariable("ORPHEUS_PROFILE")==null)return;
         void Log(string text)=>File.AppendAllText(Path.Combine(output,"result.txt"),text+Environment.NewLine);
+        void CheckVideoBackground(){
+            // Rendering the WPF root excludes VLC's native surface and its separate overlay window.
+            Root.UpdateLayout();
+            int width=(int)Root.ActualWidth, height=(int)Root.ActualHeight;
+            var bitmap=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+            bitmap.Render(Root);
+            var pixels=new int[width*height];
+            bitmap.CopyPixels(pixels,width*4,0);
+            if(!Video.IsVisible || pixels.Any(pixel=>pixel!=unchecked((int)0xFF000000)))
+                throw new InvalidOperationException("Video must have a solid black background across the entire window.");
+        }
         async Task Capture(string name, FrameworkElement? view=null){
             await Task.Delay(850);
             view??=Root;view.UpdateLayout();
@@ -63,6 +74,9 @@ public partial class MainWindow
                 await Capture(kind==Kind.Series?"shows":"films");Dismiss();
             }
             Studio(x);await Task.Delay(2300);await Capture("studio");
+            foreach(var option in Panel.Children.OfType<WrapPanel>().SelectMany(p=>p.Children.OfType<Button>()))
+                if(option.Background is ImageBrush { ImageSource: BitmapSource image } && image.PixelWidth*9!=image.PixelHeight*16)
+                    throw new InvalidOperationException("Artwork Studio preview is not 16:9.");
             Log("Catalog "+string.Join(",",Panel.Children.OfType<WrapPanel>().Select(w=>w.Children.Count)));
             Modal.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=UIElement.MouseLeftButtonDownEvent});
             Log("Dismissed outside "+!Modal.IsVisible);Dismiss();
@@ -101,7 +115,9 @@ public partial class MainWindow
             var wide=Path.Combine(Path.GetDirectoryName(samples)!,"wide.mp4");
             if(File.Exists(wide)){
                 var wideInfo=new FileInfo(wide);Start([Names.Parse(wide,Kind.Mixed,wideInfo.Length,wideInfo.LastWriteTimeUtc.Ticks)],0,true);await Task.Delay(1800);
+                CheckVideoBackground();
                 Fullscreen();await Task.Delay(550);
+                CheckVideoBackground();
                 Log($"Wide {engine.Result.Width}×{engine.Result.Height} crop {engine.Result.Crop} {player!.Read()}");
                 CycleFraming();await Task.Delay(2100);Log("Zoom playing "+player!.Read());
                 GoBack();await Task.Delay(400);Log($"Restored {ActualWidth}×{ActualHeight} crop {engine.Result.Crop}");Stop();
