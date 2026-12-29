@@ -20,7 +20,8 @@ public partial class MainWindow
             target.ToolTip = text.Length > 130 ? new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 440 } : null;
             target.Visibility = text.Length > 0 ? Visible : Collapsed;
         }
-        if (!string.IsNullOrWhiteSpace(shelf.Info.Plot)) { Show(shelf.Info.Plot); return; }
+        if (track.Season < 0 && !string.IsNullOrWhiteSpace(shelf.Info.Plot)) { Show(shelf.Info.Plot); return; }
+        if (track.Season >= 0 && shelf.Info.Plot.Length > 0) fallback = shelf.Info.Plot;
         string title = shelf.Info.Name.Length > 0 ? shelf.Info.Name : shelf.Name;
         string year = shelf.Info.Year.Length > 0 ? shelf.Info.Year : track.Year;
         bool online = OnlinePlots && shelf.Type is Kind.Movies or Kind.Series;
@@ -33,7 +34,9 @@ public partial class MainWindow
             if (online && OnlinePlots && plot.Length == 0)
             {
                 await Task.Delay(350, token);
-                plot = await new OnlineArt(pictures, db.Folder).Synopsis(title, year, shelf.Type == Kind.Series, token);
+                var info = await ListingFor(shelf).WaitAsync(token);
+                var entry = info.Episodes.GetValueOrDefault((track.Season, track.Episode));
+                plot = entry?.Plot is { Length: > 0 } specific ? specific : shelf.Info.Plot.Length > 0 ? shelf.Info.Plot : info.Plot;
             }
             if (token.IsCancellationRequested || online && !OnlinePlots) return;
             summaries[key] = plot;

@@ -26,6 +26,7 @@ public partial class MainWindow
     void Fullscreen()
     {
         if (!Video.IsVisible) return;
+        if (floating) ToggleFloating();
         var hwnd = new WindowInteropHelper(this).Handle;
         if (!GetWindowRect(hwnd, out var original)) return;
         bool entering = !full;

@@ -6,8 +6,8 @@ public partial class MainWindow
     PlaybackCoordinator? player;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     bool full, shown, muted, opening;
-    long launch, started, lastMove, saved;
-    readonly DispatcherTimer idleTimer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromSeconds(5) };
+    long launch, started, saved;
+    readonly DispatcherTimer idleTimer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromSeconds(3) };
     int volume = 75;
     Button pause = null!;
     Slider level = null!;
@@ -15,22 +15,32 @@ public partial class MainWindow
     string decoder = "Automatic";
     List<Track> savedSongs = [];
     int songIndex;
-    readonly DispatcherTimer nextTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
     static string Clock(long ms) => TimeSpan.FromMilliseconds(Math.Max(0, ms)).ToString(ms >= 3600000 ? @"h\:mm\:ss" : @"m\:ss");
     void SetupPlayback()
     {
         System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage += PlayerMessage;
         var initialBands = CurrentBands();
+        var audioPref = prefs.GetValueOrDefault("audioTrack", "");
+        var captionPref = prefs.GetValueOrDefault("captionTrack", "");
         engine = Task.Run(() =>
         {
-            var native = new VlcEngine(status => decoder = status);
+            var native = new VlcEngine(status => decoder = status)
+            {
+                PreferredAudio = audioPref,
+                PreferredCaptions = captionPref,
+                PreferenceChanged = (sound, value) => Dispatcher.InvokeAsync(() =>
+                {
+                    if (ready && !privacy) Save(sound ? "audioTrack" : "captionTrack", value);
+                })
+            };
             if (initialBands != null) native.SetEqualizer(initialBands);
             return native;
         });
         if (int.TryParse(prefs.GetValueOrDefault("volume"), out var v)) volume = v;
         TopBar.Children.Add(GlyphButton("\uE72B", "Back to library", Stop));
-        now = Text("", 15); now.VerticalAlignment = VerticalAlignment.Center; now.Margin = new(8, 0, 24, 0); now.MaxWidth = Math.Max(300, ActualWidth - 210); now.TextWrapping = TextWrapping.Wrap; Overlay.SizeChanged += (_, _) => now.MaxWidth = Math.Max(300, Overlay.ActualWidth - 310); TopBar.Children.Add(now);
-        TopBar.Children.Add(Btn("Pets", PetMenu));
+        now = Text("", 15); now.VerticalAlignment = VerticalAlignment.Center; now.Margin = new(8, 0, 24, 0); now.MaxWidth = Math.Max(300, ActualWidth - 210); now.TextWrapping = TextWrapping.Wrap; Overlay.SizeChanged += (_, _) => now.MaxWidth = Math.Max(300, Overlay.ActualWidth - 375); TopBar.Children.Add(now);
+        TopBar.Children.Add(Btn("Pets", PetMenu)); SetupFloating();
         PlaybackBar.IsVisibleChanged += (_, _) => Companion.Margin = new(0, 0, 28, PlaybackBar.IsVisible ? 154 : 22);
         void Add(StackPanel group, string glyph, string name, Action action) => group.Children.Add(GlyphButton(glyph, name, action));
         Add(Transport, "\uE892", "Previous", () => Step(-1)); Add(Transport, "\uE7A7", "Back 10 seconds", () => Seek(-10000));
@@ -80,6 +90,7 @@ public partial class MainWindow
             if (JumpBox.IsVisible || Overlay.IsMouseCaptureWithin || picker != null) return;
             HideControls();
         };
+        Overlay.PreviewTouchDown += (_, _) => Reveal();
         Overlay.PreviewMouseDown += (_, _) => Reveal();
         Overlay.PreviewMouseUp += (_, _) => Reveal();
         timer.Tick += (_, _) => Tick(); timer.Start();
@@ -115,7 +126,7 @@ public partial class MainWindow
     {
         var items = list.ToList(); if (index < 0 || index >= items.Count) return;
         var t = items[index];
-        Dismiss(); nextTimer.Stop();
+        Dismiss(); ResetCredits();
         long ticket = ++launch;
         if (player?.Current is { Audio: true } && !t.Audio) { savedSongs = [.. player.Queue]; songIndex = player.Index; }
         opening = true; SilenceMenu(); player?.Stop();
@@ -124,6 +135,8 @@ public partial class MainWindow
         if (!t.Audio)
         {
             Timeline.IsEnabled = false;
+            Cover.Background = !Video.IsVisible && !Reduced && Wall.Source != null
+                ? new ImageBrush(Wall.Source) { Stretch = Stretch.UniformToFill } : Brushes.Black;
             EnterVideo();
             Cover.BeginAnimation(OpacityProperty, null); Cover.Opacity = 1;
             now.Text = "Opening    /    " + t.Caption; Reveal();
@@ -169,7 +182,9 @@ public partial class MainWindow
             if (!t.Audio && randomVideo && q.Count > 1 && repeatMode != 2) { Start(q, (i + Random.Shared.Next(1, q.Count)) % q.Count, true); return; }
             if (repeatMode == 2) { Start(q, i, true); return; }
             if (i + 1 >= q.Count) { if (repeatMode == 1) Start(q, 0, true); else Stop(); return; }
-            if (t.Season >= 0 && current?.Type == Kind.Series) { Stop(); UpNext(q, i + 1, QueuePolicy.Gap(t, q[i + 1])); }
+            if (t.Season >= 0 && skipNext) { Stop(); return; }
+            if (t.Season >= 0 && (QueuePolicy.Gap(t, q[i + 1]) || prefs.GetValueOrDefault("next") == "off"))
+            { Stop(); UpNext(q, i + 1, QueuePolicy.Gap(t, q[i + 1])); }
             else Start(q, i + 1, true);
             return;
         }
@@ -190,6 +205,7 @@ public partial class MainWindow
         }
         if (shown && time - saved >= 5000 && f.Playing) { player.Record(f); saved = time; }
         if (t.Audio) { UpdateSong(f); return; }
+        Credits(t, f);
         UpdatePet(t, f);
         if (WallClock.IsVisible) WallClock.UpdateTime();
         if (!Timeline.IsMouseCaptureWithin)
@@ -198,22 +214,17 @@ public partial class MainWindow
             if (!renderingProgress) Timeline.Value = Math.Max(0, f.Time);
             Elapsed.Text = Clock(f.Time); Remaining.Text = "−" + Clock(f.Length - f.Time);
         }
-        pause.Content = f.Paused ? "\uE768" : "\uE769";
+        miniPause.Content = pause.Content = f.Paused ? "\uE768" : "\uE769";
 
     }
     void UpNext(List<Track> queue, int i, bool gap)
     {
         ShowSheet(gap ? "Episode gap" : "Up next");
         Panel.Children.Add(Text(queue[i].Caption, 20));
-        int seconds = 8;
-        var label = Text(gap ? "An episode is missing or another version was found. Skip ahead?" : "Starting in 8 seconds");
+
+        var label = Text(gap ? "An episode is missing or another version was found. Skip ahead?" : "Autoplay is off. Play the next episode?");
         Panel.Children.Add(label);
         Footer.Children.Add(Btn("Play now", () => Start(queue, i, true), "Primary")); Footer.Children.Add(Btn("Cancel", () => Dismiss()));
-        if (gap || prefs.GetValueOrDefault("next") == "off") return;
-        EventHandler? tick = null;
-        tick = (_, _) => { if (--seconds == 0) Start(queue, i, true); else label.Text = $"Starting in {seconds} seconds"; };
-        nextTimer.Tick += tick; nextTimer.Start();
-        sheetWork.Token.Register(() => { nextTimer.Stop(); nextTimer.Tick -= tick; });
     }
     void Step(int delta)
     {
@@ -224,7 +235,7 @@ public partial class MainWindow
     void Stop()
     {
         StopPet();
-        launch++; opening = false; player?.Stop(); nextTimer.Stop();
+        launch++; opening = false; player?.Stop();
         ExitVideo(); Mini.Visibility = Collapsed;
         Refresh(); Animate(Browse, OpacityProperty, .45, 1, 190);
         if (Actions.Children.Count > 0 && Stage.IsVisible) Actions.Children[0].Focus();
@@ -232,17 +243,18 @@ public partial class MainWindow
     void Shutdown()
     {
         StopPet();
+        ResetCredits(); guideWork.Cancel(); networkWork.Cancel();
         RenderProgress(false);
         System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage -= PlayerMessage;
-        launch++; idleTimer.Stop(); timer.Stop(); nextTimer.Stop(); player?.Stop(); menu.Close();
+        launch++; idleTimer.Stop(); timer.Stop(); player?.Stop(); menu.Close();
         if (engine.IsCompletedSuccessfully) engine.Result.Dispose();
         else _ = engine.ContinueWith(t => t.Result.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
     }
     void Toggle() { player?.Pause(); Reveal(); if (Video.IsVisible) Overlay.Focus(); }
-    void Reveal() { if (closingLayer || !Video.IsVisible) return; lastMove = Environment.TickCount64; idleTimer.Stop(); idleTimer.Start(); Chrome.Visibility = Visible; Overlay.Cursor = Cursors.Arrow; }
+    void Reveal() { if (closingLayer || !Video.IsVisible) return; idleTimer.Stop(); idleTimer.Start(); Chrome.Visibility = floating ? Collapsed : Visible; FloatTools.Visibility = floating ? Visible : Collapsed; Overlay.Cursor = Cursors.Arrow; }
     Point pointer;
     void Wake(object s, MouseEventArgs e) { var p = e.GetPosition(Overlay); if ((p - pointer).Length > 4) { pointer = p; Reveal(); } }
-    void VideoClick(object s, MouseButtonEventArgs e) { if (Chrome.IsMouseOver || JumpBox.IsMouseOver) return; if (e.ClickCount == 2) Fullscreen(); else Reveal(); }
+    void VideoClick(object s, MouseButtonEventArgs e) { if (Chrome.IsMouseOver || JumpBox.IsMouseOver || FloatTools.IsMouseOver || Countdown.IsMouseOver) return; if (e.ClickCount == 2) Fullscreen(); else if (floating && Mouse.LeftButton == MouseButtonState.Pressed) DragMove(); else Reveal(); }
     void Seek(long offset) { if (player != null) player.Seek(player.Read().Time + offset); Reveal(); }
     void Mute() { muted = !muted; player?.Volume(muted ? 0 : volume); Reveal(); }
     void SetVolume(int value) { muted = false; volume = Math.Clamp(value, 0, 100); player?.Volume(volume); level.Value = volume; Save("volume", volume.ToString()); }

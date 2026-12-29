@@ -48,10 +48,10 @@ public partial class MainWindow : Window
         Arrows.Children.Add(GlyphButton("\uE76C", "Next title", () => Move(1)));
         Search.GotKeyboardFocus += (_, _) => Animate(Capsule, WidthProperty, Capsule.Width, 348, 150);
         Search.LostKeyboardFocus += (_, _) => Animate(Capsule, WidthProperty, Capsule.Width, 276, 150);
-        SizeChanged += (_, _) => { if (ready) { LayoutHome(); if (route == 3) MusicPage(); } };
+        SizeChanged += (_, _) => { if (ready && !floating) { LayoutHome(); if (route == 3) MusicPage(); } };
         Loaded += async (_, _) =>
         {
-            SetupDisplayTiming(); SetupGlass(); SetupPlayback(); ApplyTheme(); ready = true; LayoutHome();
+            SetupDisplayTiming(); SetupGlass(); SetupBackdrop(); SetupPlayback(); ApplyTheme(); ready = true; LayoutHome();
             await Reload(prefs.GetValueOrDefault("selected"));
             await OpenPaths(Environment.GetCommandLineArgs().Skip(1).ToArray());
             WatchSources(true); TestDesktop();
@@ -167,6 +167,7 @@ public partial class MainWindow : Window
         current = x;
         if (deliberate && x != null && !privacy) Save("selected", x.Id);
         selected = x?.Continue(history);
+        DrawGuide(x);
         Diffuse.Visibility = route == 3 ? Visible : Collapsed; Stage.Visibility = route == 3 ? Collapsed : Visible; Music.Visibility = route == 3 ? Visible : Collapsed;
         SetArt(x?.Info ?? HomeArt(), selected?.Cover);
         if (route == 3) { MusicPage(); return; }
@@ -218,7 +219,8 @@ public partial class MainWindow : Window
     void LayoutHome()
     {
         bool small = ActualHeight < 690;
-        Stage.Margin = new(Math.Max(115, ActualWidth * .115), 78, 44, small ? 15 : 30);
+        Stage.Margin = new(126, 96, 40, small ? 28 : 40);
+        Guide.Width = Math.Clamp(ActualWidth * .235, 240, 340);
         Hero.Width = Math.Max(425, ActualWidth * .43); Heading.FontSize = small ? 48 : Math.Clamp(ActualWidth * .055, 54, 88);
         Heading.LineHeight = Heading.FontSize * 1.1; Heading.MaxHeight = double.PositiveInfinity; FitHeading();
         Summary.MaxHeight = small ? 52 : 77; Frame(); DrawTiles();
@@ -226,15 +228,15 @@ public partial class MainWindow : Window
     void DrawTiles()
     {
         tilesWork.Cancel(); tilesWork = new(); Tiles.Children.Clear(); if (route == 3 || current == null) return;
-        double width = Math.Clamp(ActualWidth * .135, 140, 235);
+        double width = Math.Clamp(ActualWidth * .105, 102, 164);
         int idx = visible.IndexOf(current);
         foreach (var item in visible.Skip(Math.Max(0, idx - 2)).Take(9))
         {
             bool active = item == current;
             var b = Btn(item.Title, () => Select(item));
-            b.Width = width; b.Height = width * 9 / 16; b.Padding = new(0); b.Margin = new(4, 3, 10, 3); b.Background = Brushes.Transparent;
-            var surface = new Border { CornerRadius = new(14), Background = new ImageBrush(Thumbnail(item)) { Stretch = Stretch.Uniform } };
-            LoadTile(item, surface, tilesWork.Token); surface.Child = new Border
+            b.Width = width; b.Height = Math.Min(width * 1.38, ActualHeight * .226); b.Padding = new(0); b.Margin = new(4, 3, 10, 3); b.Background = Brushes.Transparent;
+            var surface = new Border { CornerRadius = new(14), Background = new ImageBrush(Thumbnail(item)) { Stretch = Stretch.UniformToFill } };
+            LoadPoster(item, surface, tilesWork.Token); surface.Child = new Border
             {
                 CornerRadius = new(12),
                 Background = new LinearGradientBrush(Colors.Transparent, Color.FromArgb(235, 4, 7, 15), 90),

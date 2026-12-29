@@ -2,12 +2,7 @@
  Title="Orpheus" Width="1240" Height="760" MinWidth="940" MinHeight="580" Background="#080B12" Foreground="#F5F7FA" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15" WindowStartupLocation="CenterScreen" AllowDrop="True" Drop="DropMedia" PreviewKeyDown="Keys" UseLayoutRounding="True">
 <WindowChrome.WindowChrome><WindowChrome CaptionHeight="43" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/></WindowChrome.WindowChrome>
 <Grid x:Name="Root" ClipToBounds="True">
- <Image x:Name="SoftFill" Stretch="Fill" Opacity=".7"/>
- <Image x:Name="Prior" Stretch="Uniform"/>
- <Image x:Name="Wall" Stretch="Uniform"/><Image x:Name="Diffuse" Visibility="Collapsed" Opacity=".90" Stretch="Fill"/>
- <Rectangle x:Name="Shade"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#DF060912"/><GradientStop Color="#A4080B12" Offset=".35"/><GradientStop Color="#08080B12" Offset=".78"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
- <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#71050A13"/><GradientStop Color="#00080B12" Offset=".22"/><GradientStop Color="#00080B12" Offset=".55"/><GradientStop Color="#ED050810" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
- <Grid x:Name="Browse" WindowChrome.IsHitTestVisibleInChrome="False">
+ <Image x:Name="Wallpaper" Stretch="UniformToFill"/><Rectangle Fill="#48040710"/><Image x:Name="Diffuse" Visibility="Collapsed" Opacity=".90" Stretch="Fill"/> <Grid x:Name="Browse" WindowChrome.IsHitTestVisibleInChrome="False">
   <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="36,24">
    <Grid Width="34" Height="36"><Ellipse Stroke="White" StrokeThickness="2" Margin="4,2"/><Ellipse Stroke="{DynamicResource Accent}" StrokeThickness="1.6" Margin="10,2" RenderTransformOrigin=".5,.5"><Ellipse.RenderTransform><RotateTransform Angle="26"/></Ellipse.RenderTransform></Ellipse></Grid>
    <TextBlock Text="O R P H E U S" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Margin="12,0"/>
@@ -28,7 +23,20 @@
   </Border>
   <Grid x:Name="Stage" Margin="140,84,48,30">
    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" x:Name="HeroFit"><StackPanel x:Name="Hero" VerticalAlignment="Center" HorizontalAlignment="Left" Width="510">
+   <Border x:Name="FrostPanel" Style="{StaticResource Glass}" Grid.RowSpan="2" Margin="-16"/>
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Border Grid.Column="1" x:Name="Guide" Width="292" Margin="14,0,0,0" CornerRadius="22" BorderBrush="{StaticResource Edge}" BorderThickness="1" Background="#57070913" Padding="10">
+     <DockPanel><TextBlock DockPanel.Dock="Top" x:Name="GuideTitle" Margin="8,4,0,10" FontSize="17" FontWeight="SemiBold"/>
+      <local:WheelViewer x:Name="GuideScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="GuideRows"/></local:WheelViewer>
+     </DockPanel>
+    </Border>
+    <Grid x:Name="Banner" Background="#90071019">
+ <Image x:Name="Prior" Stretch="UniformToFill"/>
+ <Image x:Name="Wall" Stretch="UniformToFill"/>
+ <Rectangle x:Name="Shade"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#DF060912"/><GradientStop Color="#A4080B12" Offset=".35"/><GradientStop Color="#08080B12" Offset=".78"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+ <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#71050A13"/><GradientStop Color="#00080B12" Offset=".22"/><GradientStop Color="#00080B12" Offset=".55"/><GradientStop Color="#ED050810" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+   <Viewbox Margin="28,14" StretchDirection="DownOnly" HorizontalAlignment="Left" x:Name="HeroFit"><StackPanel x:Name="Hero" VerticalAlignment="Center" HorizontalAlignment="Left" Width="510">
     <StackPanel Orientation="Horizontal" Margin="4,0,0,9"><Rectangle Fill="{DynamicResource Accent}" Width="29" Height="2" VerticalAlignment="Center"/><TextBlock Margin="12,0" Text="{Binding Kicker}" Foreground="{DynamicResource Accent}" FontSize="12" FontWeight="SemiBold"/></StackPanel>
     <TextBlock x:Name="Heading" Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="72" LineHeight="80" MaxHeight="162"/>
     <TextBlock x:Name="Summary" Foreground="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" FontSize="17" LineHeight="25" MaxHeight="76" Margin="4,12,0,0"/>
@@ -36,7 +44,7 @@
     <Grid x:Name="Watch" Width="282" Height="4" HorizontalAlignment="Left" Margin="4,12,0,0"><Border Background="#42FFFFFF" CornerRadius="2"/><Border x:Name="Fill" Background="{DynamicResource Accent}" HorizontalAlignment="Left" CornerRadius="2"/></Grid>
     <StackPanel x:Name="Actions" Orientation="Horizontal" Margin="0,23,0,0"/>
    </StackPanel>
-   </Viewbox><StackPanel x:Name="Strip" Grid.Row="1">
+   </Viewbox><Border BorderBrush="#58FFFFFF" CornerRadius="22" BorderThickness="1" IsHitTestVisible="False"/></Grid></Grid><StackPanel Margin="0,10,0,0" x:Name="Strip" Grid.Row="1">
     <DockPanel Margin="4,0,0,8"><StackPanel x:Name="Arrows" DockPanel.Dock="Right" Orientation="Horizontal"/><TextBlock x:Name="Section" VerticalAlignment="Center" FontSize="18" FontWeight="SemiBold"/></DockPanel>
     <ScrollViewer x:Name="Carousel" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Hidden" Focusable="False"><StackPanel x:Name="Tiles" Orientation="Horizontal" Margin="0,5"/></ScrollViewer>
    </StackPanel>
@@ -85,6 +93,10 @@
      </StackPanel>
     </Grid>
    </Grid>
+   <StackPanel x:Name="FloatTools" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="8"/>
+   <Border x:Name="Countdown" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Right" Background="#DF121822" CornerRadius="24" Margin="14,82,14,0" Padding="4">
+    <StackPanel x:Name="NextTools" Orientation="Horizontal"/>
+   </Border>
    <local:ScenePet x:Name="Companion" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,28,22" Visibility="Collapsed" IsHitTestVisible="False"/>
    <local:VideoClock xmlns:local="clr-namespace:Orpheus" x:Name="WallClock" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False" Margin="28,0,0,26"/>
   </Grid>

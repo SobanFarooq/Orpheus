@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 
 namespace Orpheus.Tests;
 
@@ -42,11 +42,28 @@ public class SceneAndDescriptionTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            string json = request.RequestUri!.Host == "api.tvmaze.com"
-                ? """{"name":"River","premiered":"2024-01-01","summary":"<p>One &amp; two.</p>"}"""
-                : """{"metas":[{"name":"River","releaseInfo":"2010","description":"Wrong"},{"name":"River","releaseInfo":"2024","description":"Right"}]}""";
+            string json = request.RequestUri!.AbsolutePath == "/shows/92/episodes"
+                ? """[{"season":1,"number":1,"name":"Start","summary":"<p>First</p>"},{"season":2,"number":1,"name":"Return","summary":"<b>Second</b>","image":{"medium":"https://static.tvmaze.com/uploads/images/x.jpg"}},{"season":2,"number":null,"name":"Extra"}]"""
+                : request.RequestUri!.Host == "api.tvmaze.com"
+                ? """{"id":92,"name":"River","premiered":"2024-01-01","summary":"<p>One &amp; two.</p>"}"""
+                : """{"metas":[{"name":"River","releaseInfo":"2010","description":"Wrong"},{"id":"tt123456","name":"River","releaseInfo":"2024","description":"Right"}]}""";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
         }
+    }
+
+    [Fact]
+    public async Task CatalogMatchesEpisodeWithinSeasonAndSkipsUnnumberedExtras()
+    {
+        using var client = new HttpClient(new Provider());
+        var service = new OnlineArt(client, "");
+        var listing = await service.Lookup("River", "2024", true, default);
+        Assert.Equal(2, listing.Episodes.Count);
+        Assert.Equal("First", listing.Episodes[(1, 1)].Plot);
+        Assert.Equal("Return", listing.Episodes[(2, 1)].Name);
+        Assert.Equal("Second", listing.Episodes[(2, 1)].Plot);
+        Assert.EndsWith("/x.jpg", listing.Episodes[(2, 1)].Still);
+        Assert.Empty((await service.Lookup("River", "2010", true, default)).Episodes);
+        Assert.Contains("tt123456", (await service.Lookup("River", "2024", false, default)).Poster);
     }
 
     [Fact]

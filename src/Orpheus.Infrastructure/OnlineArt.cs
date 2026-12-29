@@ -14,10 +14,25 @@ public sealed class OnlineArt(HttpClient client, string folder, string? tmdbToke
     static bool Match(JsonElement item, string title, string year, string date) =>
         Normalize(Field(item, "name")) == Normalize(title) &&
         (year == "" || Field(item, date).StartsWith(year, StringComparison.Ordinal));
-    public async Task<string> Synopsis(string title, string year, bool series, CancellationToken token)
+    public sealed record EpisodeInfo(string Name, string Plot, string Still);
+    public sealed record Listing(string Plot = "", string Poster = "")
+    {
+        public Dictionary<(int Season, int Number), EpisodeInfo> Episodes { get; } = [];
+    }
+    public async Task<string> Synopsis(string title, string year, bool series, CancellationToken token) =>
+        (await Lookup(title, year, series, token, false)).Plot;
+
+    static string Picture(JsonElement item)
+    {
+        if (!item.TryGetProperty("image", out var image) || image.ValueKind != JsonValueKind.Object) return "";
+        var url = Field(image, "medium");
+        return url.StartsWith("https://static.tvmaze.com/uploads/images/", StringComparison.Ordinal) ? url : "";
+    }
+
+    public async Task<Listing> Lookup(string title, string year, bool series, CancellationToken token, bool episodes = true)
     {
         string clean = Names.Clean(title);
-        if (clean.Length is 0 or > 180 || clean.IndexOfAny(['/', '\\']) >= 0) return "";
+        if (clean.Length is 0 or > 180 || clean.IndexOfAny(['/', '\\']) >= 0) return new();
         string query = Uri.EscapeDataString(clean);
         string url = series ? "https://api.tvmaze.com/singlesearch/shows?q=" + query
             : "https://v3-cinemeta.strem.io/catalog/movie/top/search=" + query + ".json";
@@ -25,21 +40,38 @@ public sealed class OnlineArt(HttpClient client, string folder, string? tmdbToke
         if (series)
         {
             var show = doc.RootElement;
-            return Match(show, clean, year, "premiered") ? Descriptions.Plain(Field(show, "summary")) : "";
+            if (!Match(show, clean, year, "premiered")) return new();
+            var result = new Listing(Descriptions.Plain(Field(show, "summary")), Picture(show));
+            if (episodes && int.TryParse(Field(show, "id"), out int showId))
+            {
+                try
+                {
+                    using var list = JsonDocument.Parse(await client.GetStringAsync($"https://api.tvmaze.com/shows/{showId}/episodes?specials=1", token));
+                    foreach (var e in list.RootElement.EnumerateArray())
+                    {
+                        if (!int.TryParse(Field(e, "season"), out int season) || !int.TryParse(Field(e, "number"), out int number)) continue;
+                        result.Episodes.TryAdd((season, number), new(Descriptions.Plain(Field(e, "name")),
+                            Descriptions.Plain(Field(e, "summary")), Picture(e)));
+                    }
+                }
+                catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or JsonException || ex is TaskCanceledException && !token.IsCancellationRequested) { }
+            }
+            return result;
         }
         foreach (var item in doc.RootElement.GetProperty("metas").EnumerateArray())
         {
             if (!Match(item, clean, year, "releaseInfo")) continue;
             string plot = Field(item, "description");
-            if (plot.Length > 0) return Descriptions.Plain(plot);
             string id = Field(item, "id");
+            var poster = Regex.IsMatch(id, "^tt[0-9]+$") ? $"https://images.metahub.space/poster/small/{id}/img" : "";
+            if (plot.Length > 0) return new(Descriptions.Plain(plot), poster);
             if (!Regex.IsMatch(id, "^tt[0-9]+$")) continue;
             using var details = JsonDocument.Parse(await client.GetStringAsync(
                 $"https://v3-cinemeta.strem.io/meta/movie/{id}.json", token));
             var meta = details.RootElement.GetProperty("meta");
-            if (Field(meta, "id") == id) return Descriptions.Plain(Field(meta, "description"));
+            if (Field(meta, "id") == id) return new(Descriptions.Plain(Field(meta, "description")), poster);
         }
-        return "";
+        return new();
     }
 
     public async Task<OnlinePicture[]> Find(string title, string year, bool series, CancellationToken token)

@@ -47,20 +47,25 @@ public partial class MainWindow
         Check("Software decoding for compatibility", prefs.GetValueOrDefault("software") == "on", v => Save("software", v ? "on" : "off"));
         Check("Offer next episode countdown", prefs.GetValueOrDefault("next") != "off", v => Save("next", v ? "on" : "off"));
         Check("Private session • skip new playback history", privacy, v => { privacy = v; Refresh(); if (player != null) player.Private = v; });
-        Panel.Children.Add(Text("Appearance", 20));
+        Panel.Children.Add(Text("Glass background", 20));
+        Panel.Children.Add(Text(DesktopGlass ? "Desktop • Windows acrylic" : Wallpaper.Source == fallback ? "Midnight • built-in wallpaper" : "Custom wallpaper", 14));
+        Panel.Children.Add(Row(Btn("Choose image", ChooseWallpaper), Btn("Desktop", () => SwitchBackdrop("desktop")), Btn("Midnight", () => SwitchBackdrop("default"))));
+        if (prefs.ContainsKey("wallpaper") && prefs.GetValueOrDefault("background") != "image")
+            Panel.Children.Add(Btn("Use last image", () => SwitchBackdrop("image")));
+        Panel.Children.Add(Text("Desktop glass needs Windows 11 22H2 or later with transparency effects enabled. Reduced transparency uses a solid surface.", 13));
         displayStatus = Text(DisplaySummary, 14);
         Panel.Children.Add(displayStatus);
         Check("Chameleon UI • match controls to artwork", prefs.GetValueOrDefault("chameleon") != "off",
             v => { Save("chameleon", v ? "on" : "off"); ApplyTheme(); });
         Check("Reduce motion", Reduced, v => Save("motion", v ? "off" : "on"));
-        Check("Reduce transparency", prefs.GetValueOrDefault("solid") == "yes", v => { Save("solid", v ? "yes" : "no"); ApplyTheme(); });
+        Check("Reduce transparency", prefs.GetValueOrDefault("solid") == "yes", v => { Save("solid", v ? "yes" : "no"); ApplyBackdrop(); ApplyTheme(); });
         Panel.Children.Add(Text("Glass tint", 14));
         var glass = new Slider { Minimum = 45, Maximum = 245, Value = byte.TryParse(prefs.GetValueOrDefault("glass"), out var n) ? n : 135 };
         AutomationProperties.SetName(glass, "Glass tint"); glass.ValueChanged += (_, _) => { Save("glass", ((byte)glass.Value).ToString()); ApplyTheme(); }; Panel.Children.Add(glass);
-        Check("Find missing movie and series descriptions online", prefs.GetValueOrDefault("plots") == "on",
+        Check("Fetch posters, episode names, stills and summaries online", prefs.GetValueOrDefault("plots") == "on",
             v => { Save("plots", v ? "on" : "off"); Refresh(); });
-        Panel.Children.Add(Text("Sends the selected movie or series title to Cinemeta or TVmaze after you stop browsing. Private sessions stay offline.", 13));
-        Check("Search online for movie and series artwork", prefs.GetValueOrDefault("webArt") != "off", v => Save("webArt", v ? "on" : "off"));
+        Panel.Children.Add(Text("Sends visible movie and series titles to Cinemeta or TVmaze after you stop browsing. Private sessions stay offline.", 13));
+        Check("Search online for movie and series artwork", prefs.GetValueOrDefault("webArt") != "off", v => { Save("webArt", v ? "on" : "off"); Refresh(); });
         Panel.Children.Add(Text("Artwork Studio searches TVmaze and Cinemeta by title and loads images from TVmaze, MetaHub and YouTube trailer thumbnails. Private sessions stay offline.", 13));
         Panel.Children.Add(Btn("Online artwork sources", ArtworkSources));
         Panel.Children.Add(Text("Offline artwork", 18));

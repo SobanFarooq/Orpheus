@@ -229,6 +229,11 @@ public partial class MainWindow
             string caption = known.GetValueOrDefault(t.Season)?.GetValueOrDefault(t.Episode) is string mapped ? (t with { Label = mapped }).Caption : t.Caption;
             var label = Text(caption + (t.Duration > 0 ? "    ·    " + Clock(t.Duration) : "") + (p.Resume > 0 ? "    /    " + Clock(p.Resume) : ""), 14);
             label.Width = Math.Max(160, Sheet.Width - 262); b.Content = label;
+            if (!t.Audio)
+            {
+                b.Padding = new(6);
+                b.Content = GuideContent(x, t, label.Text, Math.Max(195, Sheet.Width - 230), sheetWork.Token);
+            }
             var row = Row(b, GlyphButton("\uE72C", "Start over", () => Start(x.Items, index, true)), GlyphButton(p.Watched ? "\uE73E" : "\uE739", p.Watched ? "Mark unwatched" : "Mark watched", () =>
             {
                 if (privacy) return;

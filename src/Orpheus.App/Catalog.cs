@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -187,13 +187,13 @@ public partial class MainWindow
             ? (long)span.TotalMilliseconds : 0;
     }
 
-    static async Task Extract(string exe, string path, long ms, string output, CancellationToken token)
+    static async Task Extract(string exe, string path, long ms, string output, CancellationToken token, bool thumbnail = false)
     {
         var temp = output + "." + Guid.NewGuid() + ".jpg";
         var settings = new ProcessStartInfo(exe) { CreateNoWindow = true, UseShellExecute = false };
         foreach (var arg in new[]{"-nostdin","-loglevel","quiet","-protocol_whitelist","file","-threads","2",
             "-ss",ms+"ms","-i",path,"-map","0:v:0","-an","-sn","-frames:v","1",
-            "-vf","scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1","-q:v","3",temp})
+            "-vf",thumbnail ? "scale=360:202:force_original_aspect_ratio=decrease" : "scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1","-q:v","3",temp})
             settings.ArgumentList.Add(arg);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));

@@ -107,6 +107,11 @@ public sealed class VlcEngine : IPlaybackEngine
             nextTracks = Environment.TickCount64 + 1500;
             audioTracks = p.AudioTrackDescription.Select(x => (x.Id, x.Name)).ToArray();
             subtitles = p.SpuDescription.Select(x => (x.Id, x.Name)).ToArray();
+            if (!audio)
+            {
+                if (!audioApplied) audioApplied = RestoreTrack(p, true, PreferredAudio);
+                if (!captionsApplied) captionsApplied = RestoreTrack(p, false, PreferredCaptions);
+            }
         }
         if (started && !audio)
         {
@@ -139,6 +144,7 @@ public sealed class VlcEngine : IPlaybackEngine
         {
             if (Interlocked.Read(ref requested) != id) return;
             Release();
+            audioApplied = captionsApplied = false;
             embedded = []; externalTracks.Clear(); pendingSubtitle = null;
             caption = new(-1, -1, null, 0);
             session = id; lastSubtitle = -1; started = false; audio = file.Audio; nextTracks = 0;
@@ -170,9 +176,63 @@ public sealed class VlcEngine : IPlaybackEngine
     public void Seek(long ms) => Send(p => p.Time = ms);
     public void Volume(int value) { Volatile.Write(ref gain, value); Send(p => { if (started) p.Volume = value; }); }
     public void Speed(float rate) => Send(p => p.SetRate(rate));
-    public void Subtitle(string path) => Send(p => { if (p.AddSlave(MediaSlaveType.Subtitle, new Uri(path).AbsoluteUri, true)) pendingSubtitle = path; nextTracks = 0; });
+    public void Subtitle(string path) => Send(p =>
+    {
+        if (p.AddSlave(MediaSlaveType.Subtitle, new Uri(path).AbsoluteUri, true))
+        {
+            pendingSubtitle = path;
+            captionsApplied = true;
+            PreferredCaptions = "#0";
+            PreferenceChanged?.Invoke(false, PreferredCaptions);
+        }
+        nextTracks = 0;
+    });
     public (int, string)[] Tracks(bool audio) => audio ? audioTracks : subtitles;
-    public void Choose(bool audio, int id) => Send(p => { if (audio) p.SetAudioTrack(id); else p.SetSpu(id); });
+    public void Choose(bool audio, int id) => Send(p => { SelectTrack(p, audio, id); });
+    public string PreferredAudio { get; set; } = "";
+    public string PreferredCaptions { get; set; } = "";
+    public Action<bool, string>? PreferenceChanged { get; set; }
+    bool audioApplied, captionsApplied;
+
+    string Language(bool sound, int id)
+    {
+        var type = sound ? TrackType.Audio : TrackType.Text;
+        var language = media!.Tracks.FirstOrDefault(t => t.TrackType == type && t.Id == id).Language;
+        return string.IsNullOrWhiteSpace(language) || language == "und" ? "" : language.ToLowerInvariant();
+    }
+
+    void SelectTrack(MediaPlayer p, bool sound, int id)
+    {
+        if (!(sound ? p.SetAudioTrack(id) : p.SetSpu(id))) return;
+        var tracks = (sound ? audioTracks : subtitles).Where(t => t.Id >= 0).ToArray();
+        string pref = id < 0 ? "off" : Language(sound, id);
+        if (pref.Length == 0) pref = "#" + Math.Max(0, Array.FindIndex(tracks, t => t.Id == id));
+        if (sound) { PreferredAudio = pref; audioApplied = true; }
+        else { PreferredCaptions = pref; captionsApplied = true; }
+        PreferenceChanged?.Invoke(sound, pref);
+    }
+
+    bool RestoreTrack(MediaPlayer p, bool sound, string pref)
+    {
+        if (pref.Length == 0) return true;
+        var tracks = (sound ? audioTracks : subtitles).Where(t => t.Id >= 0).ToArray();
+        if (tracks.Length == 0) return false;
+        int id = -1;
+        if (pref != "off")
+        {
+            int index = pref.StartsWith('#') && int.TryParse(pref.AsSpan(1), out int position)
+                ? position : Array.FindIndex(tracks, t => Language(sound, t.Id) == pref);
+            if (index < 0 || index >= tracks.Length)
+            {
+                if (sound) return false;
+                // Keep captions enabled on files that have no track in the preferred language.
+                index = 0;
+            }
+            id = tracks[index].Id;
+        }
+        return sound ? p.SetAudioTrack(id) : p.SetSpu(id);
+    }
+
     int lastSubtitle = -1;
     public void CycleTrack(bool audio, int direction) => Send(p =>
     {
@@ -181,13 +241,13 @@ public sealed class VlcEngine : IPlaybackEngine
         int current = audio ? p.AudioTrack : p.Spu;
         int index = Array.FindIndex(tracks, t => t.Id == current);
         int id = tracks[(index + direction + tracks.Length) % tracks.Length].Id;
-        if (audio) { p.SetAudioTrack(id); return; }
+        if (audio) { SelectTrack(p, true, id); return; }
         if (direction == 0)
         {
             if (current >= 0) { lastSubtitle = current; id = -1; }
             else id = tracks.Any(t => t.Id == lastSubtitle && lastSubtitle >= 0) ? lastSubtitle : tracks.FirstOrDefault(t => t.Id >= 0).Id;
         }
-        p.SetSpu(id);
+        SelectTrack(p, false, id);
     });
     public void Aspect(string ratio) => Send(p => p.AspectRatio = ratio.Replace("2.21:1", "221:100").Replace("2.35:1", "235:100").Replace("2.39:1", "239:100"));
     public void Chapter(bool forward) => Send(p => { if (forward) p.NextChapter(); else p.PreviousChapter(); });

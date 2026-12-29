@@ -21,7 +21,19 @@ A local video and music player for Windows x64. Browse movies, series and albums
 
 ## Descriptions and video pets
 
-Choose **More → Description** to write a synopsis for any library title. Saved text takes priority over a matching .nfo file and embedded descriptions. Open **Details** or **Episodes** for the full text. **Settings → Find missing movie and series descriptions online** optionally sends the selected title to Cinemeta or TVmaze. Matching uses the year when available. Private sessions skip this lookup.
+### Glass and episode guide
+
+In **Settings → Glass background**, choose a local image, Midnight, or Desktop. Keep the chosen file in place. Desktop uses Windows acrylic on Windows 11 22H2 or later with transparency effects enabled. Reduced transparency and high contrast use a solid surface.
+
+Name files like `River (2024) S01E02.mkv` or `River (2024).mp4`. The home guide groups episodes by season. Select a row to play it. **Episodes** shows the full list, progress and restart controls. Hover over a row to read the full online summary.
+
+Turn on **Settings → Fetch posters, episode names, stills and summaries online** to send visible movie and series titles to Cinemeta and TVmaze. Matches use the year when available, then season and episode numbers. Leave online artwork enabled to load images from MetaHub and TVmaze. Private sessions skip these requests. Missing matches fall back to local artwork, frames and descriptions. Use **More → Description** to add your own overview.
+
+### Watching while you work
+
+Use the mini player button next to Pets or **Ctrl+Shift+M** to keep the video above other windows. Drag the video to move it. Escape restores the original window. Audio and subtitle selections are remembered across sessions by language or track position, including captions off. External subtitle files still need to be available to the player.
+
+With the next episode countdown enabled, Orpheus reads the next local file’s header, opening data and tail near the end of playback. The last eight seconds show a play-now button and a cancel button. Episodes with numbering gaps require confirmation. Local files have no streaming manifest. Decoder startup can still introduce a brief pause.
 
 Choose **Pets** during video playback or **Settings → Video pets**. Miso, Pip, Clover, Ada Wong and Leon Kennedy react to visual changes, follow movement, and doze when paused. The choice persists. **Off** is the default. Pets use a second local FFmpeg decoder and sample four small grayscale frames per second in memory. High-resolution files can add CPU load. If decoding fails the pet remains seated. Reduced motion disables bouncing, blinking and gaze tracking.
 
@@ -31,7 +43,7 @@ Ada and Leon share a pixel-art animation system. Ada uses the supplied GIF's 80 
 
 ## Artwork, fullscreen and ambience
 
-Choose More → Customize artwork. Preview a backdrop, scroll for local scenes and framing controls, then Apply. Settings also lets you change the empty home background. Fifteen backgrounds at Full HD or better are bundled from Unsplash, NASA and the National Park Service. Artwork is fitted into a 16:9 frame without cropping the original. An out-of-focus copy fills unused space. The position sliders move the image within that space. Original artwork files keep their native resolution. The local FFmpeg helper offers up to 36 scenes in groups of 12. Shows use multiple episodes when available. Private sessions skip scene extraction.
+Choose More → Customize artwork. Preview a backdrop, scroll for local scenes and framing controls, then Apply. Settings also lets you change the empty home background. Fifteen backgrounds at Full HD or better are bundled from Unsplash, NASA and the National Park Service. Artwork is composed in a 16:9 frame and fills the rounded banner, which can crop the edges. The position sliders move the image within that space. Original artwork files keep their native resolution. The local FFmpeg helper offers up to 36 scenes in groups of 12. Shows use multiple episodes when available. Private sessions skip scene extraction.
 
 Artwork Studio finds Full HD JPG and PNG files beside a video named `fanart`, `backdrop` or `background`, optionally prefixed by the video filename without its extension and a hyphen. For example, `Orion-fanart.jpg` matches `Orion.mp4`. Numbered variants such as `fanart2.jpg` also work. Put additional images in `extrafanart`, `backdrops` or `artwork` subfolders beside your video. Settings → Offline artwork → Choose artwork folder adds a shared gallery for all titles. Orpheus checks up to 128 image files per folder without descending into subfolders. These sources work offline without credentials.
 
@@ -49,13 +61,13 @@ Menu ambience starts silent in the release. Choose your own file under Settings 
 
 ## Chameleon UI and equalizer
 
-Settings → Appearance → Chameleon UI matches the glass tint, focus accents and primary buttons to the current artwork. Turn it off to use the fixed palette.
+Settings → Chameleon UI matches the glass tint, focus accents and primary buttons to the current artwork. Turn it off to use the fixed palette.
 
 Settings → Audio equalizer and the Music page open the ten-band equalizer. Pick Cinema, Dialogue, Bass, Acoustic or Flat, or drag any slider to save a Custom mix. The audio track menu in the video player also switches presets. Off bypasses the filter. The equalizer runs locally through LibVLC for video and music. Menu ambience uses a separate audio player.
 
 ## Player keys
 
-Orpheus follows [VLC 3 desktop playback hotkeys](https://docs.videolan.me/vlc-user/desktop/3.0/en/basic/hotkeys.html) for supported operations. The controls hide after five seconds without activity, even while paused. Move the pointer or press I to bring them back.
+Orpheus follows [VLC 3 desktop playback hotkeys](https://docs.videolan.me/vlc-user/desktop/3.0/en/basic/hotkeys.html) for supported operations. The controls hide after three seconds without activity, even while paused. Tap the video, move the pointer or press I to bring them back.
 
 | Keys | Action |
 | --- | --- |

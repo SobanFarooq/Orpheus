@@ -13,22 +13,21 @@ public partial class MainWindow
         glassTimer.Tick += (_, _) =>
         {
             glassTimer.Stop();
-            if (Wall.Source == null || ActualWidth < 1 || ActualHeight < 1) return;
+            if (Wallpaper.Source == null || ActualWidth < 1 || ActualHeight < 1) return;
             int w = 360, h = Math.Max(1, (int)(360 * ActualHeight / ActualWidth));
             // Opening a sheet or changing tint only needs new crops of the same blur.
-            if (Wall.Source != frostedSource || frosted?.PixelHeight != h)
+            if (Wallpaper.Source != frostedSource || frosted?.PixelHeight != h)
             {
-                var sample = new Image { Source = Wall.Source, Width = w, Height = h, Stretch = Stretch.Fill, Effect = new BlurEffect { Radius = 8 } };
+                var sample = new Image { Source = Wallpaper.Source, Width = w, Height = h, Stretch = Stretch.UniformToFill, Effect = new BlurEffect { Radius = 8 } };
                 sample.Measure(new Size(w, h)); sample.Arrange(new Rect(0, 0, w, h));
                 var buffer = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
                 buffer.Render(sample);
                 buffer.Freeze();
-                frostedSource = Wall.Source;
+                frostedSource = Wallpaper.Source;
                 frosted = buffer;
-                SoftFill.Source = buffer;
             }
-            GlassAt(Rail); GlassAt(Capsule); GlassAt(Sheet); GlassAt(Mini);
-            foreach (var button in Actions.Children.OfType<Button>().Skip(1)) GlassAt(button);
+            GlassAt(FrostPanel); GlassAt(Rail); GlassAt(Capsule); GlassAt(Sheet); GlassAt(Mini);
+
             foreach (var panel in Music.Children.OfType<Border>()) GlassAt(panel);
             if (route == 3) Diffuse.Source = frosted;
         };
@@ -64,28 +63,6 @@ public partial class MainWindow
     readonly SemaphoreSlim extraction = new(2);
     readonly Dictionary<string, BitmapSource> frames = [];
     CancellationTokenSource tilesWork = new();
-    async void LoadTile(Shelf shelf, Border surface, CancellationToken token)
-    {
-        var item = shelf.Items[0];
-        if (item.Audio || item.Cover != null || shelf.Info.Art != null) return;
-        if (!frames.TryGetValue(item.Key, out var image))
-        {
-            try
-            {
-                await extraction.WaitAsync(token);
-                try
-                {
-                    image = await Task.Run(() => ShellPicture.Read(item.Path), token);
-                    if (image == null || token.IsCancellationRequested) return;
-                    if (frames.Count >= 40) frames.Remove(frames.Keys.First());
-                    frames[item.Key] = image = WideArt(image, 400);
-                }
-                finally { extraction.Release(); }
-            }
-            catch (OperationCanceledException) { return; }
-        }
-        if (!token.IsCancellationRequested) surface.Background = new ImageBrush(image) { Stretch = Stretch.Uniform };
-    }
 }
 // Request a thumbnail only. Do not substitute the registered application's icon.
 static class ShellPicture

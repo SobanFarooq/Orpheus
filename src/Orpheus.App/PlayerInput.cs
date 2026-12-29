@@ -1,4 +1,4 @@
-﻿using System.Windows.Interop;
+using System.Windows.Interop;
 using System.Runtime.InteropServices;
 
 namespace Orpheus;
@@ -19,7 +19,7 @@ public partial class MainWindow
         closingLayer = false;
         aspectIndex = cropIndex = 0; rate = 1; deinterlace = false;
         Overlay.IsHitTestVisible = true; Overlay.Visibility = Visible;
-        WallClock.Visibility = prefs.GetValueOrDefault("videoClock") == "off" ? Collapsed : Visible;
+        WallClock.Visibility = floating || prefs.GetValueOrDefault("videoClock") == "off" ? Collapsed : Visible;
         WallClock.UpdateTime();
         VideoStage.Visibility = Visible; Browse.IsEnabled = false;
         if (videoLayer != null && !videoLayer.IsVisible) videoLayer.Show();
@@ -43,6 +43,8 @@ public partial class MainWindow
     }
     void ExitVideo()
     {
+        ResetCredits();
+        if (floating) ToggleFloating();
         idleTimer.Stop(); closingLayer = true; JumpBox.Visibility = Collapsed;
         if (picker != null) picker.IsOpen = false;
         if (Overlay.IsMouseCaptureWithin) Mouse.Capture(null);
@@ -60,7 +62,7 @@ public partial class MainWindow
     void HideControls()
     {
         idleTimer.Stop(); if (Chrome.IsKeyboardFocusWithin) Overlay.Focus();
-        Chrome.Visibility = Collapsed; Overlay.Cursor = Cursors.None;
+        FloatTools.Visibility = Chrome.Visibility = Collapsed; Overlay.Cursor = Cursors.None;
     }
     void ShowPicker(ContextMenu menu)
     {
@@ -124,16 +126,17 @@ public partial class MainWindow
             SetVolume(volume + (key == Key.Up ? 5 : -5)); now.Text = $"Volume {volume}%    /    {playingTitle}"; Reveal(); return true;
         }
         if (repeat && key is Key.Space or Key.F or Key.S or Key.Escape or Key.N or Key.P or Key.M) return true;
-        if (key == Key.Escape) { GoBack(); return true; }
+        if (key == Key.Escape) { if (floating) ToggleFloating(); else GoBack(); return true; }
         if (key == Key.F4 && mods == alt || key == Key.Q && mods == ctrl) { Close(); return true; }
         if (key == Key.O && mods == ctrl) { OpenFile(); return true; }
-        if (key == Key.I && mods == 0) { if (Chrome.IsVisible) HideControls(); else Reveal(); return true; }
+        if (key == Key.I && mods == 0) { if (Chrome.IsVisible || FloatTools.IsVisible) HideControls(); else Reveal(); return true; }
         if (key is Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt) return false;
         if (!engine.IsCompletedSuccessfully) return false;
         var native = engine.Result;
         Reveal(); now.Text = playingTitle;
         switch ((key, mods))
         {
+            case (Key.M, ctrl | shift): if (!repeat) ToggleFloating(); break;
             case (Key.F, 0): Fullscreen(); break;
             case (Key.L, 0): videoRepeat = (videoRepeat + 1) % 3; now.Text = new[] { "Repeat off", "Repeat all", "Repeat one" }[videoRepeat]; break;
             case (Key.R, 0): randomVideo = !randomVideo; now.Text = randomVideo ? "Shuffle on" : "Shuffle off"; break;
