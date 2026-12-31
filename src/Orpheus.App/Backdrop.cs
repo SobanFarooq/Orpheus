@@ -1,17 +1,14 @@
-using System.Runtime.InteropServices;
-using System.Windows.Interop;
-using System.Windows.Shell;
-
 namespace Orpheus;
 
 public partial class MainWindow
 {
-    [DllImport("dwmapi.dll")]
-    static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
-    bool DesktopGlass => prefs.GetValueOrDefault("background") == "desktop";
+    bool DynamicWallpaper => prefs.GetValueOrDefault("background") == "dynamic";
+    readonly Lazy<BitmapImage> lake = new(() => new(new Uri("pack://application:,,,/OrpheusLake.png")));
+
     void SetupBackdrop()
     {
         Banner.SizeChanged += (_, e) => Banner.Clip = new RectangleGeometry(new Rect(e.NewSize), 22, 22);
+        if (prefs.GetValueOrDefault("background") == "desktop") Save("background", "dynamic");
         ApplyBackdrop();
     }
 
@@ -30,41 +27,36 @@ public partial class MainWindow
 
     void SwitchBackdrop(string mode)
     {
-        if (mode == "desktop" && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
-        {
-            Notify("Desktop acrylic requires Windows 11 22H2 or later.");
-            return;
-        }
         Save("background", mode);
         ApplyBackdrop();
+        artworkColor = Palette(TitleImage);
+        ApplyTheme();
         Settings();
     }
 
     void ApplyBackdrop()
     {
-        var source = (HwndSource)PresentationSource.FromVisual(this);
-        bool desktop = DesktopGlass && !SystemParameters.HighContrast && prefs.GetValueOrDefault("solid") != "yes"
-            && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
-        var chrome = WindowChrome.GetWindowChrome(this);
-        chrome.GlassFrameThickness = new Thickness(desktop ? -1 : 0);
-        int type = desktop ? 3 : 1;
-        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) &&
-            DwmSetWindowAttribute(source.Handle, 38, ref type, sizeof(int)) != 0) desktop = false;
-        var color = desktop ? Colors.Transparent : Color.FromRgb(12, 16, 25);
-        source.CompositionTarget.BackgroundColor = color;
-        Background = new SolidColorBrush(color);
-        frosted = null;
-        frostedSource = null;
-        Diffuse.Source = null;
-        foreach (var panel in new[] { FrostPanel, Rail, Capsule, Sheet, Mini }.Concat(Music.Children.OfType<Border>()))
-            panel.SetResourceReference(Border.BackgroundProperty, panel == Sheet ? "Deep" : "Tint");
-        Wallpaper.Source = DesktopGlass ? null : fallback;
-        Diffuse.Opacity = DesktopGlass ? 0 : .72;
+        if (bitmap != null) Frame();
+        if (DynamicWallpaper) { ShowWallpaper(TitleImage); return; }
+        BitmapSource image = fallback;
         if (prefs.GetValueOrDefault("background") == "image")
         {
-            try { Wallpaper.Source = Decode(prefs["wallpaper"], 2560); }
+            try { image = Decode(prefs["wallpaper"], 2560); }
             catch (Exception) { Notify("Wallpaper unavailable. Using Midnight."); }
         }
+        ShowWallpaper(image);
+    }
+
+    BitmapSource TitleImage => bitmap == null || bitmap == fallback
+        ? (DynamicWallpaper ? lake.Value : fallback)
+        : bitmap;
+
+    void ShowWallpaper(BitmapSource image)
+    {
+        if (Wallpaper.Source == image) return;
+        PreviousWallpaper.Source = Wallpaper.Source;
+        Wallpaper.Source = image;
+        if (PreviousWallpaper.Source != null) Animate(Wallpaper, OpacityProperty, 0, 1, 420);
         RefreshGlass();
     }
 }

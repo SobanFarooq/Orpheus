@@ -51,7 +51,7 @@ public partial class MainWindow
             var button = Btn(t.Caption, () => { if (series) PlayShelf(s, t); else Select(s); });
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             button.Padding = new(5);
-            button.Background = new SolidColorBrush(Color.FromArgb(t == selected ? (byte)55 : (byte)9, 255, 255, 255));
+            if (t == selected) button.Background = (Brush)FindResource("ActionFrost");
             button.Content = GuideContent(s, t, series ? t.Caption : s.Title, double.NaN, guideWork.Token);
             GuideRows.Children.Add(button);
         }
@@ -98,10 +98,11 @@ public partial class MainWindow
                 if (entry?.Name is { Length: > 0 }) name.Text = caption.Replace(t.Caption, (t with { Label = entry.Name }).Caption);
                 plot.Text = entry?.Plot ?? (t.Season < 0 ? data.Plot : "");
                 row.ToolTip = new TextBlock { Text = (name.Text + "\n" + plot.Text).Trim(), MaxWidth = 380, TextWrapping = TextWrapping.Wrap };
-                if (await RemoteImage(entry?.Still ?? (t.Season < 0 ? data.Poster : ""), image, token))
+                if (await RemoteImage(entry?.Still ?? (t.Season < 0 ? data.Poster : ""), token) is { } still)
                 {
-                    if (s == current && t == selected && s.Info.Art == null && t.Cover == null && entry != null &&
-                        image.Background is ImageBrush { ImageSource: BitmapSource still } && !Modal.IsVisible)
+                    image.Background = new ImageBrush(still) { Stretch = Stretch.UniformToFill };
+                    if (!DynamicWallpaper && s == current && t == selected && s.Info.Art == null &&
+                        t.Cover == null && entry != null && !Modal.IsVisible)
                     {
                         Prior.Source = Wall.Source;
                         bitmap = still; Frame(); Animate(Wall, OpacityProperty, 0, 1, 220);
@@ -110,12 +111,13 @@ public partial class MainWindow
                 }
             }
             catch (Exception) { /* Keep local titles on provider failure. */ }
-            if (!token.IsCancellationRequested) await LocalStill(t, image, token);
+            if (!token.IsCancellationRequested && await LocalStill(t, token) is { } local)
+                image.Background = new ImageBrush(local) { Stretch = Stretch.UniformToFill };
         }
         return row;
     }
 
-    async Task LocalStill(Track t, Border target, CancellationToken token)
+    async Task<BitmapSource?> LocalStill(Track t, CancellationToken token)
     {
         try
         {
@@ -136,20 +138,20 @@ public partial class MainWindow
                         }
                         finally { File.Delete(temp); }
                     }
-                    if (frame == null) return;
+                    if (frame == null) return null;
                     if (frames.Count >= 80) frames.Remove(frames.Keys.First());
                     frames[t.Key] = frame;
                 }
-                if (!token.IsCancellationRequested) target.Background = new ImageBrush(frame) { Stretch = Stretch.UniformToFill };
+                return token.IsCancellationRequested ? null : frame;
             }
             finally { extraction.Release(); }
         }
-        catch (Exception) { /* Missing or busy media keeps its title artwork. */ }
+        catch (Exception) { return null; }
     }
 
-    async Task<bool> RemoteImage(string url, Border surface, CancellationToken token)
+    async Task<BitmapSource?> RemoteImage(string url, CancellationToken token)
     {
-        if (url.Length == 0 || !OnlinePlots || prefs.GetValueOrDefault("webArt") == "off") return false;
+        if (url.Length == 0 || !OnlinePlots || prefs.GetValueOrDefault("webArt") == "off") return null;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, networkWork.Token);
         await requests.WaitAsync(linked.Token);
         try
@@ -157,23 +159,45 @@ public partial class MainWindow
             var art = new OnlineArt(pictures, db.Folder);
             var path = await Task.Run(() => art.Get(new(url, "Catalog"), f => Decode(f, 80), linked.Token), linked.Token);
             linked.Token.ThrowIfCancellationRequested();
-            surface.Background = new ImageBrush(Decode(path, 320)) { Stretch = Stretch.UniformToFill };
-            return true;
+            return Decode(path, 320);
         }
         finally { requests.Release(); }
     }
 
-    async void LoadPoster(Shelf s, Border surface, CancellationToken token)
+    async void LoadPoster(Shelf shelf, Action<BitmapSource> show, CancellationToken token, Track? playing = null)
     {
+        var track = playing ?? shelf.Items[0];
+        bool online = !track.Audio && OnlinePlots && prefs.GetValueOrDefault("webArt") != "off" &&
+            shelf.Type is Kind.Movies or Kind.Series;
+        string key = $"poster|{shelf.Id}|{shelf.Info.Name}|{shelf.Info.Year}|{track.Year}";
+        if (online && thumbs.TryGetValue(key, out var cached)) { show(cached); return; }
+        show(Thumbnail(playing?.Cover != null ? shelf with { Items = [playing] } : shelf, original: true));
+        if (track.Audio) return;
+
         try
         {
-            if (!s.Items[0].Audio && s.Items[0].Cover == null && s.Info.Art == null)
-                await LocalStill(s.Items[0], surface, token);
-            if (!OnlinePlots || s.Info.Art != null || prefs.GetValueOrDefault("webArt") == "off") return;
-            await Task.Delay(380, token);
-            var data = await ListingFor(s).WaitAsync(token);
-            await RemoteImage(data.Poster, surface, token);
+            if (online)
+            {
+                await Task.Delay(380, token);
+                var listing = await ListingFor(shelf).WaitAsync(token);
+                foreach (var url in new[] { listing.Poster, listing.AlternatePoster })
+                {
+                    try
+                    {
+                        var poster = await RemoteImage(url, token);
+                        token.ThrowIfCancellationRequested();
+                        if (poster == null || poster.PixelHeight <= poster.PixelWidth) continue;
+                        if (thumbs.Count >= 48) thumbs.Remove(thumbs.Keys.First());
+                        thumbs[key] = poster;
+                        show(poster);
+                        return;
+                    }
+                    catch (Exception) when (!token.IsCancellationRequested) { /* Try the next poster source. */ }
+                }
+            }
         }
-        catch (Exception) { /* Local artwork stays visible. */ }
+        catch (Exception) { /* Keep local art when the listing is unavailable. */ }
+        if (!token.IsCancellationRequested && track.Cover == null && shelf.Info.Art == null &&
+            await LocalStill(track, token) is { } still) show(still);
     }
 }

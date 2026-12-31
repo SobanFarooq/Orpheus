@@ -15,12 +15,15 @@ public sealed class OnlineArt(HttpClient client, string folder, string? tmdbToke
         Normalize(Field(item, "name")) == Normalize(title) &&
         (year == "" || Field(item, date).StartsWith(year, StringComparison.Ordinal));
     public sealed record EpisodeInfo(string Name, string Plot, string Still);
-    public sealed record Listing(string Plot = "", string Poster = "")
+    public sealed record Listing(string Plot = "", string Poster = "", string AlternatePoster = "")
     {
         public Dictionary<(int Season, int Number), EpisodeInfo> Episodes { get; } = [];
     }
     public async Task<string> Synopsis(string title, string year, bool series, CancellationToken token) =>
         (await Lookup(title, year, series, token, false)).Plot;
+
+    static string PosterUrl(string id) => Regex.IsMatch(id, "^tt[0-9]+$")
+        ? $"https://images.metahub.space/poster/small/{id}/img" : "";
 
     static string Picture(JsonElement item)
     {
@@ -41,7 +44,9 @@ public sealed class OnlineArt(HttpClient client, string folder, string? tmdbToke
         {
             var show = doc.RootElement;
             if (!Match(show, clean, year, "premiered")) return new();
-            var result = new Listing(Descriptions.Plain(Field(show, "summary")), Picture(show));
+            var alternate = show.TryGetProperty("externals", out var ids) && ids.ValueKind == JsonValueKind.Object
+                ? PosterUrl(Field(ids, "imdb")) : "";
+            var result = new Listing(Descriptions.Plain(Field(show, "summary")), Picture(show), alternate);
             if (episodes && int.TryParse(Field(show, "id"), out int showId))
             {
                 try
@@ -63,7 +68,7 @@ public sealed class OnlineArt(HttpClient client, string folder, string? tmdbToke
             if (!Match(item, clean, year, "releaseInfo")) continue;
             string plot = Field(item, "description");
             string id = Field(item, "id");
-            var poster = Regex.IsMatch(id, "^tt[0-9]+$") ? $"https://images.metahub.space/poster/small/{id}/img" : "";
+            var poster = PosterUrl(id);
             if (plot.Length > 0) return new(Descriptions.Plain(plot), poster);
             if (!Regex.IsMatch(id, "^tt[0-9]+$")) continue;
             using var details = JsonDocument.Parse(await client.GetStringAsync(
@@ -79,7 +84,7 @@ public sealed class OnlineArt(HttpClient client, string folder, string? tmdbToke
         var clean = Names.Clean(title);
         if (clean.Length == 0 || clean.Length > 180 || clean.Contains('\\') || clean.Contains('/')) return [];
         string query = Uri.EscapeDataString(clean);
-        string key = Id($"v4|{tmdbToken != null}|{fanartKey != null}|{series}|{clean}|{year}");
+        string key = Id($"v5|{tmdbToken != null}|{fanartKey != null}|{series}|{clean}|{year}");
         Directory.CreateDirectory(folder);
         var manifest = Path.Combine(folder, key + ".json");
         if (File.Exists(manifest) && DateTime.UtcNow - File.GetLastWriteTimeUtc(manifest) < TimeSpan.FromDays(7))
@@ -131,21 +136,6 @@ public sealed class OnlineArt(HttpClient client, string folder, string? tmdbToke
             .Take(20).Select(url => new OnlinePicture(url, "fanart.tv")).ToArray();
     }
 
-    async Task<OnlinePicture[]> TrailerArt(string id, bool series, CancellationToken token)
-    {
-        using var doc = JsonDocument.Parse(await client.GetStringAsync(
-            $"https://v3-cinemeta.strem.io/meta/{(series ? "series" : "movie")}/{id}.json", token));
-        var meta = doc.RootElement.GetProperty("meta");
-        if (Field(meta, "id") != id || !meta.TryGetProperty("trailers", out var trailers)) return [];
-        return trailers.EnumerateArray()
-            .Where(t => Field(t, "type") == "Trailer")
-            .Select(t => Field(t, "source"))
-            .Where(code => Regex.IsMatch(code, @"^[a-zA-Z0-9_-]{11}$"))
-            .Distinct().Take(16)
-            .Select(code => new OnlinePicture($"https://i.ytimg.com/vi/{code}/maxresdefault.jpg", "YouTube trailer"))
-            .ToArray();
-    }
-
     async Task<OnlinePicture[]> StandardPictures(string clean, string query, string year, bool series, CancellationToken token)
     {
         var urls = new List<OnlinePicture>();
@@ -162,7 +152,6 @@ public sealed class OnlineArt(HttpClient client, string folder, string? tmdbToke
                     if (Regex.IsMatch(imdb, "^tt[0-9]+$"))
                     {
                         urls.Add(new($"https://images.metahub.space/background/large/{imdb}/img", "MetaHub"));
-                        urls.AddRange(await TryProvider(() => TrailerArt(imdb, true, token), token));
                     }
                     if (fanartKey != null && int.TryParse(Field(ids, "thetvdb"), out int tvdb) && tvdb > 0)
                         urls.AddRange(await TryProvider(() => Fanart(tvdb.ToString(), true, token), token));
@@ -215,7 +204,6 @@ public sealed class OnlineArt(HttpClient client, string folder, string? tmdbToke
                 if (fanartKey != null)
                     urls.AddRange(await TryProvider(() => Fanart(id, false, token), token));
                 urls.Add(new($"https://images.metahub.space/background/large/{id}/img", "MetaHub"));
-                urls.AddRange(await TryProvider(() => TrailerArt(id, false, token), token));
                 urls.Add(new($"https://images.metahub.space/poster/large/{id}/img", "MetaHub poster"));
                 break;
             }
@@ -226,7 +214,7 @@ public sealed class OnlineArt(HttpClient client, string folder, string? tmdbToke
     {
         var uri = new Uri(picture.Url);
         if (uri.Scheme != "https" || !uri.IsDefaultPort || uri.UserInfo.Length != 0 ||
-            (uri.Host is not ("static.tvmaze.com" or "images.metahub.space" or "i.ytimg.com") && !ArtworkLinks.ImageHost(uri)))
+            (uri.Host is not ("static.tvmaze.com" or "images.metahub.space") && !ArtworkLinks.ImageHost(uri)))
             throw new InvalidDataException();
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, Id(picture.Url) + ".image");

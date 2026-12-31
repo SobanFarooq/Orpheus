@@ -72,7 +72,7 @@ public sealed class VlcEngine : IPlaybackEngine
             {
                 try
                 {
-                    if (work.TryTake(out var action, player == null ? Timeout.Infinite : 90)) action();
+                    if (work.TryTake(out var action, player == null ? Timeout.Infinite : FineTiming ? 20 : 90)) action();
                     if (player is { } p && session == Interlocked.Read(ref requested)) Poll(p);
                 }
                 catch (Exception)
@@ -84,6 +84,7 @@ public sealed class VlcEngine : IPlaybackEngine
         }
         finally { Release(); lib.Dispose(); }
     }
+    public volatile bool FineTiming;
     void Poll(MediaPlayer p)
     {
         var state = p.State;

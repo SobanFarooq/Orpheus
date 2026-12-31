@@ -12,6 +12,15 @@ public partial class MainWindow
         var c = artworkColor;
         var highlight = adapt ? Color.FromRgb((byte)(144 + c.R * .43), (byte)(144 + c.G * .43), (byte)(144 + c.B * .43))
             : Color.FromRgb(169, 198, 255);
+        // Push reflected light toward the dominant hue, keeping the glass itself neutral.
+        int low = Math.Min(c.R, Math.Min(c.G, c.B));
+        int range = Math.Max(c.R, Math.Max(c.G, c.B)) - low;
+        byte Light(byte channel) => (byte)(98 + 157 * (channel - low) / Math.Max(1, range));
+        var reflection = adapt && range > 18
+            ? Color.FromRgb(Light(c.R), Light(c.G), Light(c.B))
+            : Color.FromRgb(111, 245, 206);
+        Overlay.Resources["Reflection"] = Resources["Reflection"] =
+            new SolidColorBrush(SystemParameters.HighContrast ? Colors.White : reflection);
         var accent = (SolidColorBrush)Resources["Accent"];
         accent.BeginAnimation(SolidColorBrush.ColorProperty, AtDisplayRate(new ColorAnimation(highlight, TimeSpan.FromMilliseconds(Reduced ? 0 : 220))));
         var tint = adapt ? Color.FromArgb(alpha, (byte)(17 + c.R * .25), (byte)(20 + c.G * .25), (byte)(28 + c.B * .25))
@@ -29,8 +38,16 @@ public partial class MainWindow
                     (byte)((original.G + tint.G) / 2), (byte)((original.B + tint.B) / 2));
             }
         }
-        pause.Background = new SolidColorBrush(highlight);
+        // Keep glass controls neutral even when the wallpaper has a strong color cast.
+        Overlay.Resources["ButtonTint"] = Resources["ButtonTint"] =
+            new SolidColorBrush(Color.FromArgb(alpha, 10, 13, 16));
         glass.Opacity = alpha / 255d;
+        var pill = new LinearGradientBrush(Color.FromArgb(184, 42, 44, 46), Color.FromArgb(200, 16, 18, 21), 90)
+        {
+            Opacity = Math.Clamp(.48 + alpha / 330d, .62, 1)
+        };
+        pill.GradientStops.Insert(1, new GradientStop(Color.FromArgb(168, 26, 28, 30), .5));
+        Overlay.Resources["PillGlass"] = alpha == 255 ? Brushes.Black : pill;
         Overlay.Resources["VideoGlass"] = alpha == 255
             ? new SolidColorBrush(Color.FromRgb(15, 29, 46))
             : glass;
@@ -38,6 +55,8 @@ public partial class MainWindow
     void Settings()
     {
         ShowSheet("Settings");
+        Check("Floating ghost • drag to a corner or click to play", prefs.GetValueOrDefault("ghost") != "off",
+            enabled => { Save("ghost", enabled ? "on" : "off"); ghost.Fade(enabled); });
         Panel.Children.Add(Text("Playback", 20));
         Panel.Children.Add(Btn("Audio equalizer", EqualizerSheet));
         Panel.Children.Add(Btn("Video pets", PetSettings));
@@ -48,17 +67,19 @@ public partial class MainWindow
         Check("Offer next episode countdown", prefs.GetValueOrDefault("next") != "off", v => Save("next", v ? "on" : "off"));
         Check("Private session • skip new playback history", privacy, v => { privacy = v; Refresh(); if (player != null) player.Private = v; });
         Panel.Children.Add(Text("Glass background", 20));
-        Panel.Children.Add(Text(DesktopGlass ? "Desktop • Windows acrylic" : Wallpaper.Source == fallback ? "Midnight • built-in wallpaper" : "Custom wallpaper", 14));
-        Panel.Children.Add(Row(Btn("Choose image", ChooseWallpaper), Btn("Desktop", () => SwitchBackdrop("desktop")), Btn("Midnight", () => SwitchBackdrop("default"))));
+        Panel.Children.Add(Text(DynamicWallpaper ? "Dynamic • follows the selected title" : Wallpaper.Source == fallback ? "Midnight • built-in wallpaper" : "Custom wallpaper", 14));
+        Panel.Children.Add(Row(Btn("Choose image", ChooseWallpaper), Btn("Dynamic", () => SwitchBackdrop("dynamic")), Btn("Midnight", () => SwitchBackdrop("default"))));
         if (prefs.ContainsKey("wallpaper") && prefs.GetValueOrDefault("background") != "image")
             Panel.Children.Add(Btn("Use last image", () => SwitchBackdrop("image")));
-        Panel.Children.Add(Text("Desktop glass needs Windows 11 22H2 or later with transparency effects enabled. Reduced transparency uses a solid surface.", 13));
+        Panel.Children.Add(Text("Dynamic uses title artwork when available. Otherwise it shows the Orpheus lake wallpaper.", 13));
         displayStatus = Text(DisplaySummary, 14);
         Panel.Children.Add(displayStatus);
         Check("Chameleon UI • match controls to artwork", prefs.GetValueOrDefault("chameleon") != "off",
             v => { Save("chameleon", v ? "on" : "off"); ApplyTheme(); });
         Check("Reduce motion", Reduced, v => Save("motion", v ? "off" : "on"));
         Check("Reduce transparency", prefs.GetValueOrDefault("solid") == "yes", v => { Save("solid", v ? "yes" : "no"); ApplyBackdrop(); ApplyTheme(); });
+        Check("Refract video through controls • uses extra CPU", prefs.GetValueOrDefault("videoLens") != "off",
+            v => Save("videoLens", v ? "on" : "off"));
         Panel.Children.Add(Text("Glass tint", 14));
         var glass = new Slider { Minimum = 45, Maximum = 245, Value = byte.TryParse(prefs.GetValueOrDefault("glass"), out var n) ? n : 135 };
         AutomationProperties.SetName(glass, "Glass tint"); glass.ValueChanged += (_, _) => { Save("glass", ((byte)glass.Value).ToString()); ApplyTheme(); }; Panel.Children.Add(glass);
@@ -66,7 +87,7 @@ public partial class MainWindow
             v => { Save("plots", v ? "on" : "off"); Refresh(); });
         Panel.Children.Add(Text("Sends visible movie and series titles to Cinemeta or TVmaze after you stop browsing. Private sessions stay offline.", 13));
         Check("Search online for movie and series artwork", prefs.GetValueOrDefault("webArt") != "off", v => { Save("webArt", v ? "on" : "off"); Refresh(); });
-        Panel.Children.Add(Text("Artwork Studio searches TVmaze and Cinemeta by title and loads images from TVmaze, MetaHub and YouTube trailer thumbnails. Private sessions stay offline.", 13));
+        Panel.Children.Add(Text("Artwork Studio searches TVmaze and Cinemeta by title and loads images from TVmaze and MetaHub. Private sessions stay offline.", 13));
         Panel.Children.Add(Btn("Online artwork sources", ArtworkSources));
         Panel.Children.Add(Text("Offline artwork", 18));
         Panel.Children.Add(Text("Use Full HD images from a shared folder or from artwork, backdrops and extrafanart folders beside videos.", 14));

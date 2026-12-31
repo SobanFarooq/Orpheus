@@ -2,7 +2,7 @@
  Title="Orpheus" Width="1240" Height="760" MinWidth="940" MinHeight="580" Background="#080B12" Foreground="#F5F7FA" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15" WindowStartupLocation="CenterScreen" AllowDrop="True" Drop="DropMedia" PreviewKeyDown="Keys" UseLayoutRounding="True">
 <WindowChrome.WindowChrome><WindowChrome CaptionHeight="43" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/></WindowChrome.WindowChrome>
 <Grid x:Name="Root" ClipToBounds="True">
- <Image x:Name="Wallpaper" Stretch="UniformToFill"/><Rectangle Fill="#48040710"/><Image x:Name="Diffuse" Visibility="Collapsed" Opacity=".90" Stretch="Fill"/> <Grid x:Name="Browse" WindowChrome.IsHitTestVisibleInChrome="False">
+ <Image x:Name="PreviousWallpaper" Stretch="UniformToFill"/><Image x:Name="Wallpaper" Stretch="UniformToFill"/><Rectangle Fill="#48040710"/><Image x:Name="Diffuse" Visibility="Collapsed" Opacity=".72" Stretch="Fill"/> <Grid x:Name="Browse" WindowChrome.IsHitTestVisibleInChrome="False">
   <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="36,24">
    <Grid Width="34" Height="36"><Ellipse Stroke="White" StrokeThickness="2" Margin="4,2"/><Ellipse Stroke="{DynamicResource Accent}" StrokeThickness="1.6" Margin="10,2" RenderTransformOrigin=".5,.5"><Ellipse.RenderTransform><RotateTransform Angle="26"/></Ellipse.RenderTransform></Ellipse></Grid>
    <TextBlock Text="O R P H E U S" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Margin="12,0"/>
@@ -19,7 +19,7 @@
    </DockPanel>
   </Border>
   <Border x:Name="Rail" Style="{StaticResource Glass}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="24,0" Width="64" Padding="6,9">
-   <Grid><Border x:Name="Indicator" VerticalAlignment="Top" Height="44" Margin="2,2" Background="{DynamicResource Accent}" CornerRadius="22"><Border.RenderTransform><TranslateTransform/></Border.RenderTransform></Border><StackPanel x:Name="Routes"/></Grid>
+   <Grid><Border x:Name="Indicator" VerticalAlignment="Top" Height="42" Margin="3" Background="{StaticResource ActionFrost}" CornerRadius="21"><Border.RenderTransform><TranslateTransform/></Border.RenderTransform></Border><StackPanel x:Name="Routes"/></Grid>
   </Border>
   <Grid x:Name="Stage" Margin="140,84,48,30">
    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -36,6 +36,20 @@
  <Image x:Name="Wall" Stretch="UniformToFill"/>
  <Rectangle x:Name="Shade"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#DF060912"/><GradientStop Color="#A4080B12" Offset=".35"/><GradientStop Color="#08080B12" Offset=".78"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
  <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#71050A13"/><GradientStop Color="#00080B12" Offset=".22"/><GradientStop Color="#00080B12" Offset=".55"/><GradientStop Color="#ED050810" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+   <Grid IsHitTestVisible="False">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="4*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="4*"/></Grid.ColumnDefinitions>
+    <Viewbox x:Name="WallpaperLogo" Visibility="Collapsed" MaxWidth="208" MaxHeight="166" Margin="12,18" Opacity=".86">
+     <StackPanel>
+      <Grid Width="106" Height="118">
+       <Ellipse Margin="15,10" Stroke="#EDF6FF" StrokeThickness="4"/>
+       <Ellipse Margin="34,10" Stroke="#ABCDDF" StrokeThickness="4" RenderTransformOrigin=".5,.5">
+        <Ellipse.RenderTransform><RotateTransform Angle="26"/></Ellipse.RenderTransform>
+       </Ellipse>
+      </Grid>
+      <TextBlock Text="O R P H E U S" FontSize="19" FontWeight="SemiBold" Foreground="#EAF5FF" Margin="0,8,0,0"/>
+     </StackPanel>
+    </Viewbox>
+   </Grid>
    <Viewbox Margin="28,14" StretchDirection="DownOnly" HorizontalAlignment="Left" x:Name="HeroFit"><StackPanel x:Name="Hero" VerticalAlignment="Center" HorizontalAlignment="Left" Width="510">
     <StackPanel Orientation="Horizontal" Margin="4,0,0,9"><Rectangle Fill="{DynamicResource Accent}" Width="29" Height="2" VerticalAlignment="Center"/><TextBlock Margin="12,0" Text="{Binding Kicker}" Foreground="{DynamicResource Accent}" FontSize="12" FontWeight="SemiBold"/></StackPanel>
     <TextBlock x:Name="Heading" Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="72" LineHeight="80" MaxHeight="162"/>
@@ -52,6 +66,7 @@
   <Grid x:Name="Music" Margin="130,88,45,36" Visibility="Collapsed"/>
   <Border x:Name="Mini" Style="{StaticResource Glass}" VerticalAlignment="Bottom" HorizontalAlignment="Right" Visibility="Collapsed"/>
  </Grid>
+ <Canvas x:Name="LibraryGhostLayer" WindowChrome.IsHitTestVisibleInChrome="True"/>
  <Grid x:Name="Modal" Visibility="Collapsed" Background="#55040A14" KeyboardNavigation.TabNavigation="Cycle">
   <Border x:Name="Sheet" Style="{StaticResource Glass}" Background="{DynamicResource Deep}" Width="560" HorizontalAlignment="Right" Margin="22,52,24,24" Padding="26">
    <DockPanel><DockPanel DockPanel.Dock="Top" Margin="0,0,0,14"><Button DockPanel.Dock="Right" Click="Dismiss" Style="{StaticResource Icon}" Content="&#xE8BB;" AutomationProperties.Name="Close panel"/><TextBlock x:Name="SheetTitle" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="28" FontWeight="SemiBold"/></DockPanel>
@@ -66,22 +81,31 @@
   <Grid TextElement.Foreground="White" x:Name="Overlay" Visibility="Collapsed" Background="#01000000" Focusable="True" PreviewKeyDown="Keys" MouseMove="Wake" MouseLeftButtonDown="VideoClick" AllowDrop="True" Drop="DropMedia">
    <Border x:Name="Cover" Background="Black"/>
    <Border x:Name="JumpBox" Panel.ZIndex="2" Visibility="Collapsed" Style="{StaticResource PlayerPanel}" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="22">
-    <StackPanel><TextBlock Text="Jump to time" FontSize="19" FontWeight="SemiBold" Margin="4"/>
+    <Grid><local:GlassLens Radius="28" Margin="-22" Opacity=".65"/><StackPanel><TextBlock Text="Jump to time" FontSize="19" FontWeight="SemiBold" Margin="4"/>
     <TextBox x:Name="JumpTime" MinWidth="240" AutomationProperties.Name="Time in hours, minutes and seconds"/>
-    <TextBlock x:Name="JumpHint" Text="hh:mm:ss    ·    Enter to jump    ·    Esc to cancel" Margin="4"/></StackPanel>
+    <TextBlock x:Name="JumpHint" Text="hh:mm:ss    ·    Enter to jump    ·    Esc to cancel" Margin="4"/></StackPanel></Grid>
    </Border>
    <Grid x:Name="Chrome" WindowChrome.IsHitTestVisibleInChrome="True" Margin="28">
-    <Border Style="{StaticResource PlayerPanel}" HorizontalAlignment="Left" VerticalAlignment="Top" Padding="4"><StackPanel Orientation="Horizontal" x:Name="TopBar"/></Border>
-    <Grid x:Name="PlaybackBar" VerticalAlignment="Bottom" MaxWidth="1180">
-     <Border Style="{StaticResource PlayerPanel}"/>
-     <Border x:Name="BarShade" Background="#38051021" CornerRadius="28" Opacity="0" IsHitTestVisible="False"/>
-     <StackPanel Margin="21,9,21,16">
-      <DockPanel TextElement.FontSize="13" TextElement.FontWeight="SemiBold" Margin="4,0,4,5">
-       <TextBlock x:Name="Elapsed" VerticalAlignment="Center"/>
-       <TextBlock x:Name="Remaining" DockPanel.Dock="Right" VerticalAlignment="Center"/>
-       <Slider x:Name="Timeline" Margin="14,0" Height="34" Cursor="Hand" AutomationProperties.Name="Playback position" IsEnabled="False"
-               ToolTipService.InitialShowDelay="100" ToolTipService.ShowDuration="60000"/>
+    <Grid x:Name="PlaybackBar" VerticalAlignment="Bottom" MaxWidth="732">
+     <Grid.LayoutTransform><ScaleTransform ScaleX="0.65" ScaleY="0.65"/></Grid.LayoutTransform>
+     <Border Background="{DynamicResource PillGlass}" CornerRadius="48" BorderThickness="1" BorderBrush="{StaticResource CrystalEdge}"/>
+     <local:GlassLens Radius="48"/>
+     <Border x:Name="BarShade" Background="#3205090D" CornerRadius="48" Opacity="0" IsHitTestVisible="False"/>
+     <StackPanel Margin="32,20,32,13">
+      <DockPanel Margin="3,0,0,10">
+       <Ellipse x:Name="PlayingArt" Width="56" Height="56" Stroke="#72FFFFFF" StrokeThickness="1" Margin="0,0,17,0"/>
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" x:Name="TopBar" VerticalAlignment="Center"/>
+       <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+        <TextBlock x:Name="PlayingName" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="now" FontSize="14" Opacity=".8" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+       </StackPanel>
       </DockPanel>
+      <Grid TextElement.FontSize="13" TextElement.FontWeight="SemiBold" Margin="2,0">
+       <TextBlock x:Name="Elapsed"/>
+       <TextBlock x:Name="Remaining" HorizontalAlignment="Right"/>
+      </Grid>
+      <Slider x:Name="Timeline" Style="{StaticResource GlassSlider}" Height="26" Margin="0,-1,0,0" AutomationProperties.Name="Playback position" IsEnabled="False"
+              ToolTipService.InitialShowDelay="100" ToolTipService.ShowDuration="60000"/>
       <Grid>
        <Grid.ColumnDefinitions>
         <ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/>
@@ -95,12 +119,13 @@
    </Grid>
    <StackPanel x:Name="FloatTools" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="8"/>
    <Border x:Name="Countdown" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Right" Background="#DF121822" CornerRadius="24" Margin="14,82,14,0" Padding="4">
-    <StackPanel x:Name="NextTools" Orientation="Horizontal"/>
+    <Grid><local:GlassLens Radius="24" Margin="-4"/><StackPanel x:Name="NextTools" Orientation="Horizontal"/></Grid>
    </Border>
    <local:ScenePet x:Name="Companion" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,28,22" Visibility="Collapsed" IsHitTestVisible="False"/>
    <local:VideoClock xmlns:local="clr-namespace:Orpheus" x:Name="WallClock" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False" Margin="28,0,0,26"/>
+   <Canvas x:Name="VideoGhostLayer"/>
   </Grid>
  </v:VideoView>
  </Grid>
- <Border x:Name="Toast" Visibility="Collapsed" Style="{StaticResource Glass}" Background="#F022293B" VerticalAlignment="Bottom" HorizontalAlignment="Center" Padding="24,12" Margin="24"><TextBlock x:Name="Message" TextWrapping="Wrap" MaxWidth="640"/></Border>
+ <Border x:Name="Toast" Visibility="Collapsed" Style="{StaticResource Glass}" Background="#F022293B" VerticalAlignment="Bottom" HorizontalAlignment="Center" Padding="24,12" Margin="24"><Grid><local:GlassLens Radius="26" Margin="-24,-12" Opacity=".62"/><TextBlock x:Name="Message" TextWrapping="Wrap" MaxWidth="640"/></Grid></Border>
 </Grid></Window>

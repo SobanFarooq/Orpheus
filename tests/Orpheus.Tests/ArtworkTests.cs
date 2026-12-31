@@ -93,8 +93,8 @@ public class ArtworkTests
                     """{"results":[{"title":"Aster","release_date":"2019-04-12","id":21}]}""",
                 "api.themoviedb.org" when uri.AbsolutePath == "/3/movie/21/images" =>
                     """{"backdrops":[{"file_path":"/low.jpg","width":1280,"height":720},{"file_path":"/hd.jpg","width":1920,"height":1080}]}""",
-                "v3-cinemeta.strem.io" when uri.AbsolutePath == "/meta/movie/tt123.json" =>
-                    """{"meta":{"id":"tt123","trailers":[{"type":"Trailer","source":"123456789ab"},{"type":"Trailer","source":"123456789ab"},{"type":"Trailer","source":"../bad"}]}}""",
+                "v3-cinemeta.strem.io" when uri.AbsolutePath.StartsWith("/meta/") =>
+                    throw new Exception("Artwork searches must not request trailers."),
                 "v3-cinemeta.strem.io" => """{"metas":[{"name":"Aster","releaseInfo":"2019","id":"tt123"}]}""",
                 "webservice.fanart.tv" when uri.AbsolutePath == "/v3/movies/tt123" =>
                     """{"moviebackground":[{"url":"https://assets.fanart.tv/fanart/movies/a.jpg"},{"url":"https://example.org/b.jpg"}]}""",
@@ -111,8 +111,8 @@ public class ArtworkTests
         var result = await art.Find("Aster", "2019", false, default);
         Assert.Equal("https://image.tmdb.org/t/p/original/hd.jpg", result[0].Url);
         Assert.Equal("https://assets.fanart.tv/fanart/movies/a.jpg", result[1].Url);
-        Assert.Equal(5, result.Length);
-        Assert.Contains(result, p => p.Url == "https://i.ytimg.com/vi/123456789ab/maxresdefault.jpg");
+        Assert.Equal(4, result.Length);
+        Assert.DoesNotContain(result, p => p.Url.Contains("ytimg.com"));
     }
 
     [Fact]
@@ -144,8 +144,19 @@ public class ArtworkTests
         Assert.Equal(2, results.Length);
         Assert.All(results, r => Assert.Contains("/tt3/", r.Url));
         Assert.Equal(results, await art.Find("Aster", "2019", false, default));
-        Assert.Equal(2, handler.Calls);
+        Assert.Equal(1, handler.Calls);
     }
+    [Fact]
+    public async Task SeriesHasSeparatePortraitSources()
+    {
+        var handler = new Fixture("""{"name":"Orion","externals":{"imdb":"tt122"},"image":{"medium":"https://static.tvmaze.com/uploads/images/poster.jpg"}}""");
+        var art = new OnlineArt(new HttpClient(handler), Directory.CreateTempSubdirectory().FullName);
+        var listing = await art.Lookup("Orion", "", true, default);
+        Assert.EndsWith("/poster.jpg", listing.Poster);
+        Assert.Equal("https://images.metahub.space/poster/small/tt122/img", listing.AlternatePoster);
+        Assert.Empty((await art.Lookup("Other", "", true, default)).AlternatePoster);
+    }
+
     [Fact]
     public async Task WrongSeriesReturnsNoImages()
     {
@@ -153,6 +164,7 @@ public class ArtworkTests
         Assert.Empty(await art.Find("Aster", "", true, default));
     }
     [Theory]
+    [InlineData("https://i.ytimg.com/vi/123456789ab/maxresdefault.jpg")]
     [InlineData("file:///C:/private")]
     [InlineData("http://static.tvmaze.com/x")]
     [InlineData("https://example.org/")]

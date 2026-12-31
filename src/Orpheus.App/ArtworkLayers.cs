@@ -26,11 +26,14 @@ public partial class MainWindow
                 frostedSource = Wallpaper.Source;
                 frosted = buffer;
             }
+            RefreshLenses();
             GlassAt(FrostPanel); GlassAt(Rail); GlassAt(Capsule); GlassAt(Sheet); GlassAt(Mini);
 
             foreach (var panel in Music.Children.OfType<Border>()) GlassAt(panel);
             if (route == 3) Diffuse.Source = frosted;
         };
+        Root.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => RefreshGlass()));
+        Overlay.SizeChanged += (_, _) => RefreshLenses();
         Capsule.SizeChanged += (_, _) => GlassAt(Capsule);
     }
     void RefreshGlass() { glassTimer.Stop(); glassTimer.Start(); }
@@ -52,6 +55,12 @@ public partial class MainWindow
         {
             var rect = new Rect(0, 0, 1, 1);
             dc.DrawRectangle(new ImageBrush(frosted) { Viewbox = region, Stretch = Stretch.Fill }, null, rect);
+            if (target is Border panel && target != FrostPanel && target != Sheet)
+            {
+                dc.PushTransform(new ScaleTransform(1 / target.ActualWidth, 1 / target.ActualHeight));
+                DrawLens(target, dc, target.RenderSize, panel.CornerRadius.TopLeft);
+                dc.Pop();
+            }
             var tint = ((SolidColorBrush)FindResource("Tint")).Color;
             bool deep = target == Sheet || target.Parent == Music;
             dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)Math.Min(255, tint.A + (deep ? 64 : 12)), tint.R, tint.G, tint.B)), null, rect);

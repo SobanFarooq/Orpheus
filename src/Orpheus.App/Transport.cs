@@ -9,9 +9,41 @@ public partial class MainWindow
     long launch, started, saved;
     readonly DispatcherTimer idleTimer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromSeconds(3) };
     int volume = 75;
+    static readonly Geometry PlayShape = Geometry.Parse("M2,0 L21,12 2,24 Z");
+    static readonly Geometry PauseShape = Geometry.Parse("M1,1 H9 V23 H1 Z M14,1 H22 V23 H14 Z");
+    readonly System.Windows.Shapes.Path playSymbol = new() { Width = 23, Height = 24, Fill = Brushes.White, Data = PauseShape };
     Button pause = null!;
     Slider level = null!;
-    TextBlock now = null!;
+    CancellationTokenSource? playingArtWork;
+
+    void ClearPlayingArt()
+    {
+        StopGlassStream();
+        playingArtWork?.Cancel();
+        playingArtWork?.Dispose();
+        playingArtWork = null;
+        PlayingArt.Fill = null;
+    }
+
+    void SetPlayingArt(Track track)
+    {
+        var shelf = current?.Items.Contains(track) == true ? current :
+            library.FirstOrDefault(s => s.Items.Contains(track));
+        if (shelf == null || shelf.Type == Kind.Playlist)
+            shelf = new Shelf(track.Key, track.Title, Kind.Personal, [track], new());
+        PlayingName.Text = shelf.Title;
+        PlayingName.ToolTip = shelf.Title;
+        playingTitle = track.Season >= 0 ? track.Caption :
+            string.Join("   ·   ", new[] { track.Year, Path.GetExtension(track.Path).TrimStart('.').ToUpperInvariant() }
+                .Where(value => value.Length > 0));
+        playingArtWork = new();
+        var token = playingArtWork.Token;
+        LoadPoster(shelf, source =>
+        {
+            if (!token.IsCancellationRequested)
+                PlayingArt.Fill = new ImageBrush(source) { Stretch = Stretch.UniformToFill };
+        }, token, track);
+    }
     string decoder = "Automatic";
     List<Track> savedSongs = [];
     int songIndex;
@@ -39,25 +71,50 @@ public partial class MainWindow
         });
         if (int.TryParse(prefs.GetValueOrDefault("volume"), out var v)) volume = v;
         TopBar.Children.Add(GlyphButton("\uE72B", "Back to library", Stop));
-        now = Text("", 15); now.VerticalAlignment = VerticalAlignment.Center; now.Margin = new(8, 0, 24, 0); now.MaxWidth = Math.Max(300, ActualWidth - 210); now.TextWrapping = TextWrapping.Wrap; Overlay.SizeChanged += (_, _) => now.MaxWidth = Math.Max(300, Overlay.ActualWidth - 375); TopBar.Children.Add(now);
-        TopBar.Children.Add(Btn("Pets", PetMenu)); SetupFloating();
-        PlaybackBar.IsVisibleChanged += (_, _) => Companion.Margin = new(0, 0, 28, PlaybackBar.IsVisible ? 154 : 22);
-        void Add(StackPanel group, string glyph, string name, Action action) => group.Children.Add(GlyphButton(glyph, name, action));
-        Add(Transport, "\uE892", "Previous", () => Step(-1)); Add(Transport, "\uE7A7", "Back 10 seconds", () => Seek(-10000));
+        TopBar.Children.Add(GlyphButton("\uE7FC", "Video pets", PetMenu));
+        SetupFloating();
+        void PlaceWidgets()
+        {
+            double offset = PlaybackBar.IsVisible ? PlaybackBar.LayoutTransform.TransformBounds(new Rect(PlaybackBar.RenderSize)).Height + Chrome.Margin.Bottom + 12 : 0;
+            Companion.Margin = new(0, 0, 28, Math.Max(22, offset));
+            WallClock.Margin = new(28, 0, 0, Math.Max(26, offset));
+        }
+        PlaybackBar.IsVisibleChanged += (_, _) => PlaceWidgets();
+        PlaybackBar.SizeChanged += (_, _) => PlaceWidgets();
+        Button Add(StackPanel group, string glyph, string name, Action action)
+        {
+            var button = GlyphButton(glyph, name, action);
+            group.Children.Add(button);
+            return button;
+        }
+        var previous = Add(Transport, "\uE892", "Previous", () => Step(-1)); Add(Transport, "\uE7A7", "Back 10 seconds", () => Seek(-10000));
         pause = GlyphButton("\uE769", "Play or pause", Toggle);
         pause.Width = pause.Height = 54;
-        pause.FontSize = 23;
-        pause.Background = new SolidColorBrush(Color.FromArgb(226, 220, 236, 255));
-        pause.Foreground = new SolidColorBrush(Color.FromRgb(10, 23, 41));
+        pause.Content = playSymbol;
         pause.Margin = new(8, 0, 8, 0);
         Transport.Children.Add(pause);
-        Add(Transport, "\uE7A6", "Forward 10 seconds", () => Seek(10000)); Add(Transport, "\uE893", "Next", () => Step(1));
+        Add(Transport, "\uE7A6", "Forward 10 seconds", () => Seek(10000));
+        var next = Add(Transport, "\uE893", "Next", () => Step(1));
+        previous.Content = new System.Windows.Shapes.Path
+        {
+            Fill = Brushes.White, Data = Geometry.Parse("M0,0 H3 V18 H0 Z M18,0 L4,9 18,18 Z")
+        };
+        next.Content = new System.Windows.Shapes.Path
+        {
+            Fill = Brushes.White, Data = Geometry.Parse("M15,0 H18 V18 H15 Z M0,0 L14,9 0,18 Z")
+        };
         Add(VolumeControls, "\uE767", "Mute", Mute);
         level = new Slider { Width = 108, Cursor = Cursors.Hand, Maximum = 100, Value = volume, IsMoveToPointEnabled = true };
         AutomationProperties.SetName(level, "Volume"); level.ValueChanged += (_, _) => SetVolume((int)level.Value); VolumeControls.Children.Add(level);
         Add(ViewControls, "\uE8D6", "Audio tracks", () => Picker(true)); Add(ViewControls, "\uE7F0", "Subtitles", () => Picker(false));
         Add(ViewControls, "\uE916", "Speed", Speed); Add(ViewControls, "\uE740", "Fullscreen", Fullscreen); Add(ViewControls, "\uE91B", "Fit, fill or zoom (Z)", CycleFraming);
-        PlaybackBar.IsVisibleChanged += (_, _) => WallClock.Margin = new(28, 0, 0, PlaybackBar.IsVisible ? 154 : 26);
+        foreach (var group in new[] { TopBar, VolumeControls, Transport, ViewControls })
+            foreach (var key in group.Children.OfType<Button>())
+            {
+                key.Style = (Style)FindResource("TransportKey");
+                if (group == ViewControls) key.Width = key.Height = 38;
+            }
+        level.Style = (Style)FindResource("GlassSlider");
         PlaybackBar.MouseEnter += (_, _) => Animate(BarShade, OpacityProperty, BarShade.Opacity, 1, 140);
         PlaybackBar.MouseLeave += (_, _) => Animate(BarShade, OpacityProperty, BarShade.Opacity, 0, 150);
         Timeline.PreviewMouseLeftButtonDown += (_, e) =>
@@ -131,9 +188,11 @@ public partial class MainWindow
         if (player?.Current is { Audio: true } && !t.Audio) { savedSongs = [.. player.Queue]; songIndex = player.Index; }
         opening = true; SilenceMenu(); player?.Stop();
         StopPet();
+        ClearPlayingArt();
         shown = false;
         if (!t.Audio)
         {
+            SetPlayingArt(t);
             Timeline.IsEnabled = false;
             Cover.Background = !Video.IsVisible && !Reduced && Wall.Source != null
                 ? new ImageBrush(Wall.Source) { Stretch = Stretch.UniformToFill } : Brushes.Black;
@@ -200,12 +259,13 @@ public partial class MainWindow
         }
         if (!shown && f.Ready)
         {
-            shown = true; if (full) ApplyFraming(); player.Volume(muted ? 0 : volume); playingTitle = t.Season >= 0 ? t.Title + "    /    " + t.Caption : t.Label; now.Text = playingTitle;
+            shown = true; if (full) ApplyFraming(); player.Volume(muted ? 0 : volume); now.Text = playingTitle;
             Animate(Cover, OpacityProperty, 1, 0, 210); Reveal();
         }
         if (shown && time - saved >= 5000 && f.Playing) { player.Record(f); saved = time; }
         if (t.Audio) { UpdateSong(f); return; }
         Credits(t, f);
+        UpdateVideoGlass(t, f);
         UpdatePet(t, f);
         if (WallClock.IsVisible) WallClock.UpdateTime();
         if (!Timeline.IsMouseCaptureWithin)
@@ -214,7 +274,8 @@ public partial class MainWindow
             if (!renderingProgress) Timeline.Value = Math.Max(0, f.Time);
             Elapsed.Text = Clock(f.Time); Remaining.Text = "−" + Clock(f.Length - f.Time);
         }
-        miniPause.Content = pause.Content = f.Paused ? "\uE768" : "\uE769";
+        playSymbol.Data = f.Paused ? PlayShape : PauseShape;
+        miniPause.Content = f.Paused ? "\uE768" : "\uE769";
 
     }
     void UpNext(List<Track> queue, int i, bool gap)
@@ -234,6 +295,7 @@ public partial class MainWindow
     }
     void Stop()
     {
+        ClearPlayingArt();
         StopPet();
         launch++; opening = false; player?.Stop();
         ExitVideo(); Mini.Visibility = Collapsed;
@@ -242,6 +304,7 @@ public partial class MainWindow
     }
     void Shutdown()
     {
+        ClearPlayingArt();
         StopPet();
         ResetCredits(); guideWork.Cancel(); networkWork.Cancel();
         RenderProgress(false);

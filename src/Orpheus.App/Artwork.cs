@@ -51,17 +51,19 @@ public partial class MainWindow
         var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad;
         image.StreamSource = stream; image.DecodePixelWidth = Math.Min(width, w); image.EndInit(); image.Freeze(); return (image, w, h);
     }
-    BitmapSource Thumbnail(Shelf x)
+    BitmapSource Thumbnail(Shelf x, bool original = false)
     {
         var file = x.Info.Art ?? x.Items[0].Cover;
+        if (file == null && original && DynamicWallpaper) return lake.Value;
         if (file == null) return x.Type == Kind.Music ? fallback : wideFallback ??= WideArt(fallback, 352);
-        if (thumbs.TryGetValue(file, out var cached)) return cached;
+        string key = original ? "original|" + file : file;
+        if (thumbs.TryGetValue(key, out var cached)) return cached;
         try
         {
             if (thumbs.Count >= 48) thumbs.Remove(thumbs.Keys.First());
-            return thumbs[file] = x.Type == Kind.Music ? Decode(file, 360) : WideArt(Decode(file, 352), 352);
+            return thumbs[key] = original || x.Type == Kind.Music ? Decode(file, 360) : WideArt(Decode(file, 352), 352);
         }
-        catch { return fallback; }
+        catch { return original && DynamicWallpaper ? lake.Value : fallback; }
     }
     async void SetArt(Identity identity, string? cover = null)
     {
@@ -71,12 +73,12 @@ public partial class MainWindow
         int width = DownloadWidth;
         try { if (path != null) next = await Task.Run(() => Decode(path, width), token); }
         catch (OperationCanceledException) { return; }
-        catch (Exception) { if (id == artId) Notify("Artwork unavailable. Using Midnight."); }
+        catch (Exception) { if (id == artId) Notify("Artwork unavailable. Using the built-in wallpaper."); }
         if (id != artId) return;
         framing = identity;
         Prior.Source = Wall.Source; bitmap = next; Frame();
         if (Prior.Source != null) Animate(Wall, OpacityProperty, 0, 1, 250);
-        artworkColor = Palette(next);
+        artworkColor = Palette(TitleImage);
         ApplyTheme();
     }
 
@@ -106,11 +108,16 @@ public partial class MainWindow
     void Frame()
     {
         if (bitmap == null) return;
-        if (lastFrame != (bitmap, framing.X, framing.Y))
+        var image = TitleImage;
+        bool branded = DynamicWallpaper && bitmap == fallback;
+        WallpaperLogo.Visibility = branded ? Visible : Collapsed;
+        Grid.SetColumn(WallpaperLogo, framing.Right ? 0 : 2);
+        if (lastFrame != (image, framing.X, framing.Y))
         {
-            Wall.Source = WideArt(bitmap, 1920, framing.X, framing.Y);
-            lastFrame = (bitmap, framing.X, framing.Y);
+            Wall.Source = branded ? image : WideArt(image, 1920, framing.X, framing.Y);
+            lastFrame = (image, framing.X, framing.Y);
         }
+        if (DynamicWallpaper) ShowWallpaper(image);
         RefreshGlass();
         HeroFit.HorizontalAlignment = framing.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         Shade.RenderTransformOrigin = new(.5, .5); Shade.RenderTransform = new ScaleTransform(framing.Right ? -1 : 1, 1);

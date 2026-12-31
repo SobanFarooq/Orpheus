@@ -2,7 +2,7 @@
 
 A local video and music player for Windows x64. Browse movies, series and albums, resume playback, customize artwork and choose an optional animated companion.
 
-**[Download the Windows installer](https://github.com/SobanFarooq/Orpheus/releases/download/v1.0.0/Orpheus-Setup-1.0.0-x64.exe)** · [Portable ZIP](https://github.com/SobanFarooq/Orpheus/releases/download/v1.0.0/Orpheus-Portable-1.0.0-x64.zip) · [Release notes and checksums](https://github.com/SobanFarooq/Orpheus/releases/latest)
+**[Download the Windows installer](https://github.com/SobanFarooq/Orpheus/releases/download/v1.1.0/Orpheus-Setup-1.1.0-x64.exe)** · [Portable ZIP](https://github.com/SobanFarooq/Orpheus/releases/download/v1.1.0/Orpheus-Portable-1.1.0-x64.zip) · [Release notes and checksums](https://github.com/SobanFarooq/Orpheus/releases/latest)
 
 ## Install
 
@@ -21,9 +21,15 @@ A local video and music player for Windows x64. Browse movies, series and albums
 
 ## Descriptions and video pets
 
+### Floating ghost and glass controls
+
+The flower ghost follows your cursor in the library and video player. Drag it to a corner or click for a kiss, blush or playful pout. Turn it off in **Settings → Floating ghost**.
+
+The compact playback pill shows the current artwork and groups playback controls together. Live refraction samples local video while controls are visible. Disable **Settings → Refract video through controls** to reduce CPU use.
+
 ### Glass and episode guide
 
-In **Settings → Glass background**, choose a local image, Midnight, or Desktop. Keep the chosen file in place. Desktop uses Windows acrylic on Windows 11 22H2 or later with transparency effects enabled. Reduced transparency and high contrast use a solid surface.
+In **Settings → Glass background**, choose a local image, Midnight, or Dynamic. Keep the chosen file in place. Dynamic follows the selected artwork. When artwork is missing, Dynamic shows the Orpheus logo over a midnight lake.
 
 Name files like `River (2024) S01E02.mkv` or `River (2024).mp4`. The home guide groups episodes by season. Select a row to play it. **Episodes** shows the full list, progress and restart controls. Hover over a row to read the full online summary.
 
@@ -47,7 +53,7 @@ Choose More → Customize artwork. Preview a backdrop, scroll for local scenes a
 
 Artwork Studio finds Full HD JPG and PNG files beside a video named `fanart`, `backdrop` or `background`, optionally prefixed by the video filename without its extension and a hyphen. For example, `Orion-fanart.jpg` matches `Orion.mp4`. Numbered variants such as `fanart2.jpg` also work. Put additional images in `extrafanart`, `backdrops` or `artwork` subfolders beside your video. Settings → Offline artwork → Choose artwork folder adds a shared gallery for all titles. Orpheus checks up to 128 image files per folder without descending into subfolders. These sources work offline without credentials.
 
-Online searches match titles using Cinemeta or TVmaze, with images from MetaHub and TVmaze. Movie and show galleries also include available trailer thumbnails from YouTube via Cinemeta. Only still images are requested. Settings → Online artwork sources accepts an optional TMDB read token and fanart.tv project key for additional backdrops at 1920 × 1080 or larger. Choose More online artwork to load up to 48 images in groups of 12. The number depends on the title and enabled sources. Hover for source and resolution. Disable online artwork in Settings or use a private session for offline-only choices. Scans do not trigger searches.
+Online searches match titles using Cinemeta or TVmaze, with images from MetaHub and TVmaze. With online posters enabled, the bottom row loads separate posters even for titles with custom widescreen artwork. Artwork searches exclude trailer thumbnails. Settings → Online artwork sources accepts an optional TMDB read token and fanart.tv project key for additional backdrops at 1920 × 1080 or larger. Choose More online artwork to load up to 48 images in groups of 12. The number depends on the title and enabled sources. Hover for source and resolution. Disable online artwork in Settings or use a private session for offline-only choices. Scans do not trigger searches.
 
 In Artwork Studio, open Pinterest & web images. Search Pinterest or Wallhaven in your browser, then paste up to 24 public Pinterest Pin links or direct image URLs, one per line. Supported image hosts include i.pinimg.com, w.wallhaven.cc, wallpapers.com, image.tmdb.org and assets.fanart.tv. Choose 1080p, 1440p or 2160p and select Download & preview. If a Pin page requires sign-in or has no public image, use the direct image address. Smaller images are enlarged to the selected dimensions without adding detail. Open downloaded artwork shows the saved JPEGs for this title. These copies survive clearing the preview cache.
 

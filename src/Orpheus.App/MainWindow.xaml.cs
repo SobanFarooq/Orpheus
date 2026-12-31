@@ -52,6 +52,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             SetupDisplayTiming(); SetupGlass(); SetupBackdrop(); SetupPlayback(); ApplyTheme(); ready = true; LayoutHome();
+            SetupGhost();
             await Reload(prefs.GetValueOrDefault("selected"));
             await OpenPaths(Environment.GetCommandLineArgs().Skip(1).ToArray());
             WatchSources(true); TestDesktop();
@@ -143,7 +144,7 @@ public partial class MainWindow : Window
     {
         var shift = (TranslateTransform)Indicator.RenderTransform;
         Animate(shift, TranslateTransform.YProperty, shift.Y, route * 48, 145);
-        for (int i = 0; i < Routes.Children.Count; i++) ((Button)Routes.Children[i]).Foreground = i == route ? Brushes.Black : Brushes.White;
+        for (int i = 0; i < Routes.Children.Count; i++) ((Button)Routes.Children[i]).Tag = i == route ? "ActiveRoute" : null;
         Hint.Visibility = Search.Text.Length > 0 ? Collapsed : Visible;
         string q = Search.Text.Trim();
         visible = library.Where(x => route switch
@@ -228,23 +229,36 @@ public partial class MainWindow : Window
     void DrawTiles()
     {
         tilesWork.Cancel(); tilesWork = new(); Tiles.Children.Clear(); if (route == 3 || current == null) return;
-        double width = Math.Clamp(ActualWidth * .105, 102, 164);
+        double height = Math.Min(ActualHeight * .226, 226);
         int idx = visible.IndexOf(current);
         foreach (var item in visible.Skip(Math.Max(0, idx - 2)).Take(9))
         {
             bool active = item == current;
             var b = Btn(item.Title, () => Select(item));
-            b.Width = width; b.Height = Math.Min(width * 1.38, ActualHeight * .226); b.Padding = new(0); b.Margin = new(4, 3, 10, 3); b.Background = Brushes.Transparent;
-            var surface = new Border { CornerRadius = new(14), Background = new ImageBrush(Thumbnail(item)) { Stretch = Stretch.UniformToFill } };
-            LoadPoster(item, surface, tilesWork.Token); surface.Child = new Border
+            b.Padding = new(0); b.Margin = new(4, 3, 10, 3); b.Background = Brushes.Transparent;
+            var label = new TextBlock { Text = item.Title, TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 38, FontSize = 14 };
+            var surface = new Border { CornerRadius = new(14) };
+            surface.Child = new Border
             {
-                CornerRadius = new(12),
-                Background = new LinearGradientBrush(Colors.Transparent, Color.FromArgb(235, 4, 7, 15), 90),
-                Child = new Viewbox { StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(11, 6, 11, 7), Child = new TextBlock { Text = item.Title, Width = width - 28, TextWrapping = TextWrapping.Wrap, FontSize = 15 } }
+                CornerRadius = new(9), VerticalAlignment = VerticalAlignment.Bottom, Margin = new(5, 0, 5, 8),
+                Background = new SolidColorBrush(Color.FromArgb(160, 4, 7, 15)),
+                Child = new Viewbox { StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left,
+                    Margin = new(6, 4, 6, 4), Child = label }
             };
+            void ShowTile(BitmapSource source)
+            {
+                // Keep the original proportions for posters, local backdrops and video frames.
+                double ratio = (double)source.PixelWidth / source.PixelHeight;
+                b.Width = Math.Min(height * ratio, ActualWidth * .22);
+                b.Height = b.Width / ratio;
+                label.Width = Math.Max(42, b.Width - 22);
+                surface.Background = new ImageBrush(source) { Stretch = Stretch.Uniform };
+            }
+            LoadPoster(item, ShowTile, tilesWork.Token);
             b.Tag = "Image"; b.ToolTip = item.Title; b.Content = surface; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Stretch;
             System.Windows.Controls.Primitives.Selector.SetIsSelected(b, active);
-            b.Opacity = active ? 1 : .74; b.ContextMenu = MenuFor(item); b.RenderTransformOrigin = new(.5, .5);
+            b.ContextMenu = MenuFor(item); b.RenderTransformOrigin = new(.5, .5);
             var scale = new ScaleTransform(); b.RenderTransform = scale;
             void Lift(double v) { Animate(scale, ScaleTransform.ScaleXProperty, scale.ScaleX, v, 105); Animate(scale, ScaleTransform.ScaleYProperty, scale.ScaleY, v, 105); }
             b.MouseEnter += (_, _) => Lift(1.035); b.MouseLeave += (_, _) => Lift(1);

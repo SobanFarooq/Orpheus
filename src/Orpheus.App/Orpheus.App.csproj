@@ -4,7 +4,7 @@
   <AssemblyName>Orpheus</AssemblyName>
   <Product>Orpheus</Product>
   <Description>Orpheus for Windows</Description>
-  <Version>1.0.0</Version>
+  <Version>1.1.0</Version>
   <ApplicationIcon>../../assets/Orpheus.ico</ApplicationIcon>
   <TargetFramework>net10.0-windows</TargetFramework>
   <UseWPF>true</UseWPF>
@@ -23,6 +23,7 @@
   <Content Include="../../assets/FFmpeg-GPL.txt" Link="tools/FFmpeg-GPL.txt" CopyToOutputDirectory="PreserveNewest"/>
   <Content Include="../../packaging/licenses/*.txt" Link="licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
   <Resource Include="../../assets/AdaWong.sprite" Link="AdaWong.sprite"/>
+  <Resource Include="../../assets/OrpheusLake.png" Link="OrpheusLake.png"/>
   <Resource Include="../../assets/Midnight.png" Link="Midnight.png"/>
  </ItemGroup>
 <ItemGroup Condition="'$(Smoke)'=='true'"><Compile Include="../../tests/DesktopSmoke.cs"/></ItemGroup></Project>

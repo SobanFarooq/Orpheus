@@ -97,6 +97,7 @@ public partial class MainWindow
         if (full && zoom > 1 && native.Width > 0 && native.Height > 0)
             scale = (float)(zoom * Math.Max(screenWidth / (double)native.Width, screenHeight / (double)native.Height));
         native.SetCrop(crop, scale);
+        RefreshLenses(videoOnly: true);
     }
     void CycleFraming()
     {
