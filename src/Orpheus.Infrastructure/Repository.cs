@@ -54,6 +54,17 @@ public sealed class Repository
     public Source[] Sources() => Read<Source>("SELECT root,data FROM sources").Select(x => x.Value).ToArray();
     public Dictionary<string, Track> Known(string root) => Read<Track>("SELECT id,data FROM links JOIN files USING(id) WHERE root=$p0", root).ToDictionary();
     public void Remove(string root) { using var db = Open(); Write(db, "DELETE FROM sources WHERE root=$p0", root); }
+    public void UnlinkFiles(IEnumerable<string> keys)
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "DELETE FROM links WHERE id=$id; DELETE FROM files WHERE id=$id;";
+        var id = cmd.Parameters.Add("$id", SqliteType.Text);
+        foreach (var key in keys) { id.Value = key; cmd.ExecuteNonQuery(); }
+        tx.Commit();
+    }
     public void Batch(Source s, List<Track> batch, string generation, bool finish)
     {
         using var db = Open();

@@ -189,13 +189,15 @@ public partial class MainWindow : Window
         {
             var t = selected!;
             var state = history.GetValueOrDefault(t.Key) ?? new();
-            if (x.Type != Kind.Movies || state.Resume > 0)
+            long resume = state.ResumeFor(t);
+            if (x.Type != Kind.Movies || resume > 0)
             {
-                Episode.Text = (state.Resume > 0 ? "Continue watching    ·    " : "") + (x.Type == Kind.Movies ? Clock(state.Position) : t.Caption);
+                Episode.Text = (resume > 0 ? $"Continue watching    ·    {Clock(resume)}" : "") +
+                    (x.Type == Kind.Movies ? "" : (resume > 0 ? "    ·    " : "") + t.Caption);
                 Episode.Visibility = Visible;
             }
             if (state.Duration > 0 && state.Position > 0) { Watch.Visibility = Visible; Fill.Width = 282 * Math.Clamp((double)state.Position / state.Duration, 0, 1); }
-            Actions.Children.Add(Primary("\uE768", state.Resume > 0 ? "Resume" : "Play", () => PlayShelf(x, t)));
+            Actions.Children.Add(Primary("\uE768", resume > 0 ? "Resume" : "Play", () => PlayShelf(x, t)));
             Actions.Children.Add(Btn(x.Type == Kind.Series ? "Episodes" : "Details", () => Details(x)));
             Actions.Children.Add(GlyphButton(x.Info.Favourite ? "\uEB52" : "\uEB51", "Toggle favourite", () => Favourite(x)));
             Actions.Children.Add(GlyphButton("\uE712", "More", () => More(x)));
@@ -236,23 +238,14 @@ public partial class MainWindow : Window
             bool active = item == current;
             var b = Btn(item.Title, () => Select(item));
             b.Padding = new(0); b.Margin = new(4, 3, 10, 3); b.Background = Brushes.Transparent;
-            var label = new TextBlock { Text = item.Title, TextWrapping = TextWrapping.Wrap,
-                TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 38, FontSize = 14 };
+            AutomationProperties.SetName(b, item.Title);
             var surface = new Border { CornerRadius = new(14) };
-            surface.Child = new Border
-            {
-                CornerRadius = new(9), VerticalAlignment = VerticalAlignment.Bottom, Margin = new(5, 0, 5, 8),
-                Background = new SolidColorBrush(Color.FromArgb(160, 4, 7, 15)),
-                Child = new Viewbox { StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left,
-                    Margin = new(6, 4, 6, 4), Child = label }
-            };
             void ShowTile(BitmapSource source)
             {
                 // Keep the original proportions for posters, local backdrops and video frames.
                 double ratio = (double)source.PixelWidth / source.PixelHeight;
                 b.Width = Math.Min(height * ratio, ActualWidth * .22);
                 b.Height = b.Width / ratio;
-                label.Width = Math.Max(42, b.Width - 22);
                 surface.Background = new ImageBrush(source) { Stretch = Stretch.Uniform };
             }
             LoadPoster(item, ShowTile, tilesWork.Token);

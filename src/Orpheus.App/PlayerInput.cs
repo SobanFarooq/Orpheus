@@ -147,7 +147,7 @@ public partial class MainWindow
             case (Key.MediaPlayPause or Key.Space, 0): Toggle(); break;
             case (Key.M or Key.VolumeMute, 0): Mute(); now.Text = (muted ? "Muted" : "Sound on") + "    /    " + playingTitle; break;
             case (Key.MediaNextTrack or Key.N, 0): Step(1); break;
-            case (Key.MediaPreviousTrack or Key.P, 0): if (player != null) Start(player.Queue, player.Index - 1, true); break;
+            case (Key.MediaPreviousTrack or Key.P, 0): if (player?.Current is { } active) Start(player.Queue, player.Index - 1, active.Season < 0); break;
             case (Key.MediaStop or Key.S, 0): Stop(); break;
             case (Key.B, 0): native.CycleTrack(true, 1); break;
             case (Key.V, 0 or shift or alt): native.CycleTrack(false, mods == alt ? -1 : mods == shift ? 0 : 1); break;

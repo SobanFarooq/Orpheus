@@ -137,6 +137,7 @@ public partial class MainWindow
         var menu = new ContextMenu();
         void Add(string title, Action a) { var entry = new MenuItem { Header = title }; entry.Click += (_, _) => a(); menu.Items.Add(entry); }
         Add("Play or resume", () => PlayShelf(x, x.Continue(history))); Add("Details", () => Details(x)); Add("Favourite", () => Favourite(x));
+        if (x.Type == Kind.Series) Add("Delete watched episodes…", () => WatchedEpisodes(x));
         Add("Customize artwork", () => { Select(x); Studio(x); }); Add("More", () => More(x));
         return menu;
     }
@@ -150,6 +151,7 @@ public partial class MainWindow
     void More(Shelf x)
     {
         Dismiss(); Select(x); ShowSheet(x.Title);
+        if (x.Type == Kind.Series) Panel.Children.Add(Btn("Delete watched episodes…", () => WatchedEpisodes(x)));
 
         Panel.Children.Add(Btn("Customize artwork", () => Studio(x)));
 
@@ -227,7 +229,7 @@ public partial class MainWindow
             var p = history.GetValueOrDefault(t.Key) ?? new();
             var b = Btn(t.Caption, () => { if (x.Type == Kind.Playlist) Start(x.Items, index); else PlayShelf(x, t); });
             string caption = known.GetValueOrDefault(t.Season)?.GetValueOrDefault(t.Episode) is string mapped ? (t with { Label = mapped }).Caption : t.Caption;
-            var label = Text(caption + (t.Duration > 0 ? "    ·    " + Clock(t.Duration) : "") + (p.Resume > 0 ? "    /    " + Clock(p.Resume) : ""), 14);
+            var label = Text(caption + (t.Duration > 0 ? "    ·    " + Clock(t.Duration) : "") + (p.ResumeFor(t) > 0 ? "    /    " + Clock(p.ResumeFor(t)) : ""), 14);
             label.Width = Math.Max(160, Sheet.Width - 262); b.Content = label;
             if (!t.Audio)
             {

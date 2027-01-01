@@ -36,6 +36,8 @@ public partial class MainWindow
             var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
             if (!GetMonitorInfoW(MonitorFromWindow(hwnd, 2), ref info)) return;
             windowed = original;
+            beforeFull = Placement.Read(hwnd);
+            beforeFullTopmost = Topmost;
             target = info.Screen;
             screenWidth = target.Right - target.Left;
             screenHeight = target.Bottom - target.Top;
@@ -52,6 +54,28 @@ public partial class MainWindow
         // LibVLCSharp sets overlay width and height separately. Give the first resize
         // both dimensions, scoped to this transition only.
         int width = target.Right - target.Left, height = target.Bottom - target.Top;
+        WithOverlaySize(hwnd, width, height, () =>
+        {
+            SetStyle(hwnd, styleIndex, entering ? style & ~windowedFrame : style | windowedFrame);
+            full = entering;
+            if (!SetWindowPos(hwnd, entering ? -1 : -2, target.Left, target.Top,
+                width, height, noActivate | noOwnerZOrder | frameChanged))
+            {
+                SetStyle(hwnd, styleIndex, style);
+                full = !entering;
+                return;
+            }
+            Topmost = entering;
+            // WindowChrome clips maximized windows to the work area above the taskbar.
+            if (entering && WindowState == WindowState.Maximized) SetWindowRgn(hwnd, 0, true);
+            UpdateLayout();
+        });
+        if (full != entering) return;
+        ApplyFraming(); Overlay.Focus(); Reveal();
+    }
+
+    void WithOverlaySize(nint hwnd, int width, int height, Action resize)
+    {
         nint AlignOverlay(nint handle, int message, nint wp, nint lp, ref bool handled)
         {
             const int positionChanging = 0x0046, noSize = 1;
@@ -69,24 +93,8 @@ public partial class MainWindow
         var layer = PresentationSource.FromVisual(Overlay) as HwndSource;
         if (layer?.Handle == hwnd) layer = null;
         layer?.AddHook(AlignOverlay);
-        try
-        {
-            SetStyle(hwnd, styleIndex, entering ? style & ~windowedFrame : style | windowedFrame);
-            full = entering;
-            if (!SetWindowPos(hwnd, entering ? -1 : -2, target.Left, target.Top,
-                width, height, noActivate | noOwnerZOrder | frameChanged))
-            {
-                SetStyle(hwnd, styleIndex, style);
-                full = !entering;
-                return;
-            }
-            Topmost = entering;
-            // WindowChrome clips maximized windows to the work area above the taskbar.
-            if (entering && WindowState == WindowState.Maximized) SetWindowRgn(hwnd, 0, true);
-            UpdateLayout();
-        }
+        try { resize(); }
         finally { layer?.RemoveHook(AlignOverlay); }
-        ApplyFraming(); Overlay.Focus(); Reveal();
     }
     void ApplyFraming()
     {

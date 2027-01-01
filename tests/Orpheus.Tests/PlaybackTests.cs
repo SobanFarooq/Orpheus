@@ -21,6 +21,54 @@ public class PlaybackTests
     readonly Track first = new("a", 1, 1, "Test", "Episode", Season: 1, Episode: 1, Last: 2);
     readonly Engine engine = new();
     readonly Dictionary<string, Progress> progress = [];
+
+    static Track Episode(int season, int number) =>
+        new($"Show.S{season}E{number}.mkv", 1, 1, "Show", "Episode", Season: season, Episode: number, Last: number);
+
+    [Fact]
+    public void LaterEpisodesSurviveAnOlderRewatchAndResumeEvenDuringCredits()
+    {
+        var tracks = Enumerable.Range(1, 12).Select(i => Episode(6, i)).ToArray();
+        var shelf = new Shelf("series", "Show", Kind.Series, tracks, new());
+        progress[tracks[2].Key] = new(1498267, 2505546, false, 40);
+        progress[tracks[8].Key] = new(2448177, 2481151, false, 10);
+        var p = new PlaybackCoordinator(engine, progress, (_, _) => { });
+        Assert.Equal(tracks[8], shelf.Continue(progress));
+        p.Start(tracks, 8);
+        Assert.Equal(2448177, engine.Opened);
+        p.Stop();
+        progress[tracks[9].Key] = new(2543402, 2637930, false, 20);
+        progress[tracks[10].Key] = new(8152, 2603231, false, 30);
+        Assert.Equal(tracks[10], shelf.Continue(progress));
+        p.Start(tracks, 10);
+        Assert.Equal(8152, engine.Opened);
+        Assert.False(progress[tracks[8].Key].Watched);
+    }
+
+    [Fact]
+    public void CompletionAdvancesPastEarlierPartialsAndSpecials()
+    {
+        var tracks = new[] { Episode(0, 1), Episode(1, 1), Episode(1, 2), Episode(2, 1) };
+        var shelf = new Shelf("series", "Show", Kind.Series, tracks, new());
+        progress[tracks[1].Key] = new(40000, 90000);
+        progress[tracks[2].Key] = new(Watched: true);
+        Assert.Equal(tracks[3], shelf.Continue(progress));
+        progress[tracks[3].Key] = new(Watched: true);
+        Assert.Equal(tracks[3], shelf.Continue(progress));
+    }
+
+    [Fact]
+    public void SeekThenCloseDoesNotOverwriteBookmarkWithStaleFrame()
+    {
+        var p = new PlaybackCoordinator(engine, progress, (_, _) => { });
+        p.Start([first], 0);
+        var stale = engine.State = engine.State with { Time = 20000, Seekable = true };
+        p.Seek(73000);
+        engine.State = stale;
+        p.Stop();
+        p.Start([first], 0);
+        Assert.Equal(73000, engine.Opened);
+    }
     [Fact]
     public void BeforeStopAndReplacement()
     {

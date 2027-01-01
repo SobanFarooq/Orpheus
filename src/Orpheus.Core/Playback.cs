@@ -23,6 +23,8 @@ public sealed class PlaybackCoordinator(IPlaybackEngine engine, Dictionary<strin
     public bool Private { get; set; }
     public int Repeat { get; set; }
     bool active;
+    long? pendingSeek;
+    long seekStarted;
     public void Start(IEnumerable<Track> items, int index, bool restart = false)
     {
         var copy = items.ToList();
@@ -30,20 +32,33 @@ public sealed class PlaybackCoordinator(IPlaybackEngine engine, Dictionary<strin
         Stop();
         Queue = copy; Index = index;
         var t = copy[index];
-        engine.Open(++Session, t, restart || t.Audio ? 0 : progress.GetValueOrDefault(t.Key)?.Resume ?? 0);
+        pendingSeek = null;
+        engine.Open(++Session, t, restart || t.Audio ? 0 : progress.GetValueOrDefault(t.Key)?.ResumeFor(t) ?? 0);
         active = true;
     }
     public void Record(Frame f, bool end = false)
     {
-        if (Current is not { } t || f.Session != Session || Private || (!end && f.Time <= 0)) return;
-        long duration = f.Length > 0 ? f.Length : t.Duration;
-        var p = new Progress(end ? duration : f.Time, duration, end, DateTime.UtcNow.Ticks);
+        if (Current is not { } t || f.Session != Session || Private || f.Failed) return;
+        var previous = progress.GetValueOrDefault(t.Key);
+        long duration = f.Length > 0 ? f.Length : previous?.Duration ?? t.Duration;
+        long position = f.Time;
+        bool seeking = pendingSeek.HasValue;
+        if (!end && pendingSeek is long target)
+        {
+            if (Math.Abs(position - target) <= 100 || Environment.TickCount64 - seekStarted > 2000)
+                pendingSeek = null;
+            else position = target;
+        }
+        if (!end && (position < 0 || position == 0 && !seeking)) return;
+        if (!end && previous?.Position == position && previous.Duration == duration && !previous.Watched) return;
+        var p = new Progress(end ? duration : position, duration, end, DateTime.UtcNow.Ticks);
         progress[t.Key] = p; save(t, p);
     }
     public void Stop(bool end = false)
     {
         if (!active) return;
-        Record(engine.Read(), end); active = false; Session++; engine.Stop();
+        var frame = engine.Read();
+        Record(frame, end || frame.Ended); active = false; Session++; engine.Stop();
     }
     public void Move(int from, int to)
     {
@@ -51,7 +66,17 @@ public sealed class PlaybackCoordinator(IPlaybackEngine engine, Dictionary<strin
         var t = Queue[from]; Queue.RemoveAt(from); Queue.Insert(to, t);
     }
     public void Pause() { if (active) { engine.Pause(); Record(engine.Read()); } }
-    public void Seek(long time) { if (active && engine.Read().Seekable) engine.Seek(Math.Clamp(time, 0, Math.Max(0, engine.Read().Length))); }
+    public void Seek(long time)
+    {
+        if (!active) return;
+        var f = engine.Read();
+        if (!f.Seekable || f.Session != Session || f.Length <= 0) return;
+        long target = Math.Clamp(time, 0, f.Length);
+        engine.Seek(target);
+        pendingSeek = target;
+        seekStarted = Environment.TickCount64;
+        Record(f);
+    }
     public Frame Read() => engine.Read();
     public void Volume(int value) => engine.Volume(value);
     public void Speed(float value) => engine.Speed(value);

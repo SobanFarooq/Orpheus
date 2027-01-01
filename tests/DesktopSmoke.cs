@@ -47,7 +47,7 @@ public partial class MainWindow
                     var hwnd=new System.Windows.Interop.WindowInteropHelper(videoLayer!).Handle;
                     void KeyPress(int code){PostMessageW(hwnd,0x100,code,1);PostMessageW(hwnd,0x101,code,1);}
                     KeyPress(32);await Task.Delay(550);Log($"Space paused {player?.Read().Paused}");
-                    pause.Focus();Reveal();await Task.Delay(5350);Log($"5s hidden {!Chrome.IsVisible} idle={Environment.TickCount64-lastMove}ms capture={Overlay.IsMouseCaptureWithin}");
+                    pause.Focus();Reveal();await Task.Delay(5350);Log($"5s hidden {!Chrome.IsVisible} capture={Overlay.IsMouseCaptureWithin}");
                     KeyPress(32);for(int wait=0;wait<24&&player?.Read().Playing!=true;wait++)await Task.Delay(100);Log($"Space resumed {player?.Read().Playing}");
                     PlayerKey(Key.T,ModifierKeys.Control,false);JumpTime.Text="00:00:13";PlayerKey(Key.Return,ModifierKeys.None,false);
                     await Task.Delay(700);Log("Jump clock "+player?.Read().Time);

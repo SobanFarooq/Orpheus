@@ -5,8 +5,21 @@ namespace Orpheus;
 public partial class MainWindow
 {
     bool floating, restoreTopmost;
-    Rect restoreRect;
-    WindowState restoreState;
+    [StructLayout(LayoutKind.Sequential)]
+    struct Placement
+    {
+        public int Length, Flags, Show, MinX, MinY, MaxX, MaxY;
+        public Bounds Normal;
+        public static Placement Read(nint hwnd)
+        {
+            var value = new Placement { Length = Marshal.SizeOf<Placement>() };
+            return GetWindowPlacement(hwnd, ref value) ? value : default;
+        }
+    }
+    [DllImport("user32.dll")] static extern bool GetWindowPlacement(nint hwnd, ref Placement value);
+    [DllImport("user32.dll")] static extern bool SetWindowPlacement(nint hwnd, ref Placement value);
+    Placement restorePlacement, beforeFull;
+    bool beforeFullTopmost;
     Button miniPause = null!, nextAction = null!;
     CancellationTokenSource? warming;
     bool skipNext;
@@ -29,35 +42,53 @@ public partial class MainWindow
 
     void ToggleFloating()
     {
-        if (full) Fullscreen();
+        var hwnd = new WindowInteropHelper(this).Handle;
         if (!floating)
         {
-            restoreState = WindowState;
-            restoreTopmost = Topmost;
-            restoreRect = RestoreBounds;
-            WindowState = WindowState.Normal;
-            floating = Topmost = true;
-            MinWidth = 320; MinHeight = 180;
-            Width = 448; Height = 252;
             var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-            var hwnd = new WindowInteropHelper(this).Handle;
-            if (GetMonitorInfoW(MonitorFromWindow(hwnd, 2), ref info))
+            if (!GetMonitorInfoW(MonitorFromWindow(hwnd, 2), ref info)) return;
+            restorePlacement = full ? beforeFull : Placement.Read(hwnd);
+            if (restorePlacement.Length == 0) return;
+            restoreTopmost = full ? beforeFullTopmost : Topmost;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            int width = (int)Math.Round(448 * dpi.DpiScaleX), height = (int)Math.Round(252 * dpi.DpiScaleY);
+            // WINDOWPLACEMENT uses workspace coordinates, including a top or left taskbar.
+            int right = info.Work.Right - (info.Work.Left - info.Screen.Left) - 20;
+            int bottom = info.Work.Bottom - (info.Work.Top - info.Screen.Top) - 20;
+            var mini = new Placement
             {
-                var dpi = VisualTreeHelper.GetDpi(this);
-                SetWindowPos(hwnd, 0, info.Work.Right - (int)(Width * dpi.DpiScaleX) - 20,
-                    info.Work.Bottom - (int)(Height * dpi.DpiScaleY) - 20, 0, 0, 0x15);
-            }
+                Length = restorePlacement.Length, Show = 1,
+                Normal = new Bounds { Left = right - width, Top = bottom - height, Right = right, Bottom = bottom }
+            };
+            bool wasFull = full;
+            var style = GetStyle(hwnd, -16);
+            floating = true;
+            MinWidth = 320; MinHeight = 180;
+            WithOverlaySize(hwnd, width, height, () =>
+            {
+                if (wasFull) SetStyle(hwnd, -16, style | windowedFrame);
+                full = false;
+                if (!SetWindowPlacement(hwnd, ref mini))
+                {
+                    if (wasFull) SetStyle(hwnd, -16, style);
+                    full = wasFull;
+                    floating = false;
+                    MinWidth = 940; MinHeight = 580;
+                    return;
+                }
+                Topmost = true;
+                UpdateLayout();
+            });
+            if (!floating) return;
         }
         else
         {
+            if (!SetWindowPlacement(hwnd, ref restorePlacement)) return;
             floating = false;
             Topmost = restoreTopmost;
-            WindowState = WindowState.Normal;
             MinWidth = 940; MinHeight = 580;
-            Left = restoreRect.Left; Top = restoreRect.Top;
-            Width = restoreRect.Width; Height = restoreRect.Height;
-            WindowState = restoreState;
         }
+        ApplyFraming();
         Companion.Opacity = floating ? 0 : 1;
         WallClock.Visibility = floating || prefs.GetValueOrDefault("videoClock") == "off" ? Collapsed : Visible;
         Reveal();

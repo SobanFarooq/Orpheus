@@ -12,6 +12,7 @@
   <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled><VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
  </PropertyGroup>
  <ItemGroup>
+  <Resource Include="Glass.ps"/>
   <PackageReference Include="LibVLCSharp.WPF" Version="3.10.2"/>
   <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24"/>
   <ProjectReference Include="../Orpheus.Playback/Orpheus.Playback.csproj"/>

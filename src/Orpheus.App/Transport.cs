@@ -244,7 +244,7 @@ public partial class MainWindow
             if (t.Season >= 0 && skipNext) { Stop(); return; }
             if (t.Season >= 0 && (QueuePolicy.Gap(t, q[i + 1]) || prefs.GetValueOrDefault("next") == "off"))
             { Stop(); UpNext(q, i + 1, QueuePolicy.Gap(t, q[i + 1])); }
-            else Start(q, i + 1, true);
+            else Start(q, i + 1, q[i + 1].Season < 0);
             return;
         }
         if (!shown && !t.Audio && !engine.Result.Software && (f.Failed || time - started > 7000))
@@ -262,7 +262,7 @@ public partial class MainWindow
             shown = true; if (full) ApplyFraming(); player.Volume(muted ? 0 : volume); now.Text = playingTitle;
             Animate(Cover, OpacityProperty, 1, 0, 210); Reveal();
         }
-        if (shown && time - saved >= 5000 && f.Playing) { player.Record(f); saved = time; }
+        if (shown && time - saved >= 2000 && f.Playing) { player.Record(f); saved = time; }
         if (t.Audio) { UpdateSong(f); return; }
         Credits(t, f);
         UpdateVideoGlass(t, f);
@@ -285,13 +285,13 @@ public partial class MainWindow
 
         var label = Text(gap ? "An episode is missing or another version was found. Skip ahead?" : "Autoplay is off. Play the next episode?");
         Panel.Children.Add(label);
-        Footer.Children.Add(Btn("Play now", () => Start(queue, i, true), "Primary")); Footer.Children.Add(Btn("Cancel", () => Dismiss()));
+        Footer.Children.Add(Btn("Play now", () => Start(queue, i), "Primary")); Footer.Children.Add(Btn("Cancel", () => Dismiss()));
     }
     void Step(int delta)
     {
         if (player?.Current == null) return;
         if (delta < 0 && player.Read().Time > 3500) { player.Seek(0); return; }
-        Start(player.Queue, player.Index + delta, true);
+        Start(player.Queue, player.Index + delta, player.Current.Season < 0);
     }
     void Stop()
     {

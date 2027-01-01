@@ -108,16 +108,53 @@ public partial class MainWindow
         }
     }
 
-    // VLC owns a separate HWND. Decode ahead from the same file without screen capture.
+    // VLC owns a separate HWND. Only download the small lens image from the GPU.
+    static readonly string[] LensBackends = ["qsv", "d3d11va", "software"];
+    int preferredLensBackend;
+
     async Task SampleGlass(string path, long start, ChannelWriter<LensSample> output, CancellationToken token)
     {
+        try
+        {
+            int preferred = Volatile.Read(ref preferredLensBackend);
+            for (int i = 0; i < LensBackends.Length; i++)
+            {
+                int index = (preferred + i) % LensBackends.Length;
+                token.ThrowIfCancellationRequested();
+                if (await DecodeGlass(path, start, index, output, token)) return;
+            }
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Retain the clear tint and highlights if the sampler is unavailable.
+        }
+        finally { output.TryComplete(); }
+    }
+
+    async Task<bool> DecodeGlass(string path, long start, int index, ChannelWriter<LensSample> output, CancellationToken token)
+    {
+        string backend = LensBackends[index];
+        string filter = backend switch
+        {
+            "qsv" => $"vpp_qsv=w={LensWidth}:h={LensHeight}:format=bgra:framerate={LensFps},hwdownload,format=bgra",
+            "d3d11va" => $"scale_d3d11={LensWidth}:{LensHeight}:format=bgra,hwdownload,format=bgra",
+            _ => $"scale={LensWidth}:{LensHeight}:flags=bilinear,format=yuv420p,framerate=fps={LensFps}:scene=8.2"
+        };
+        // Align raw frame indices to presentation time even after a non-keyframe seek.
+        filter += $",fps={LensFps}:start_time=0";
         var exe = Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg.exe");
         var options = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        if (backend != "software")
+        {
+            options.ArgumentList.Add("-hwaccel");
+            options.ArgumentList.Add(backend);
+            options.ArgumentList.Add("-hwaccel_output_format");
+            options.ArgumentList.Add(backend == "qsv" ? "qsv" : "d3d11");
+        }
         foreach (string arg in new[] { "-nostdin", "-loglevel", "quiet", "-protocol_whitelist", "file",
             "-ss", start + "ms", "-threads", "4", "-i", path, "-an", "-sn",
-            "-filter_threads", "2", "-vf", $"scale={LensWidth}:{LensHeight}:flags=bilinear,format=yuv420p,framerate=fps={LensFps}:scene=8.2",
+            "-filter_threads", "2", "-vf", filter,
             "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1" }) options.ArgumentList.Add(arg);
-        try
         {
             token.ThrowIfCancellationRequested();
             using var process = Process.Start(options)!;
@@ -128,14 +165,17 @@ public partial class MainWindow
             });
             try
             {
-                // One extra slot protects the sample being copied by the UI thread.
-                var buffers = new byte[LensQueue + 1][];
+                // Allow a full queue plus one UI copy and one in-flight pipe read.
+                var buffers = new byte[LensQueue + 2][];
                 for (long i = 0; await output.WaitToWriteAsync(token); i++)
                 {
                     var pixels = buffers[i % buffers.Length] ??= new byte[LensWidth * LensHeight * 4];
-                    await process.StandardOutput.BaseStream.ReadExactlyAsync(pixels, token);
+                    try { await process.StandardOutput.BaseStream.ReadExactlyAsync(pixels, token); }
+                    catch (EndOfStreamException) { return i > 0; }
+                    if (i == 0 && backend != "software") Volatile.Write(ref preferredLensBackend, index);
                     output.TryWrite(new(start + i * 1000 / LensFps, pixels));
                 }
+                return true;
             }
             finally
             {
@@ -143,10 +183,5 @@ public partial class MainWindow
                 await process.WaitForExitAsync();
             }
         }
-        catch (Exception e) when (e is IOException or OperationCanceledException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            // The clear tint and highlights still work when a decoder is unavailable.
-        }
-        finally { output.TryComplete(); }
     }
 }

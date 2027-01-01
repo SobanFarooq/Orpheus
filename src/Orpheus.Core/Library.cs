@@ -19,13 +19,33 @@ public record Progress(long Position = 0, long Duration = 0, bool Watched = fals
 {
     public long Resume => !Watched && Position >= Math.Min(15000, Duration > 0 ? Duration * .1 : 15000)
         && (Duration <= 0 || Position < Duration * .95) ? Position : 0;
+
+    // A short start or a stop during credits is still a valid episode bookmark.
+    public long ResumeFor(Track t) => t.Season < 0 ? Resume :
+        !Watched && Position > 0 && (Duration <= 0 || Position < Duration) ? Position : 0;
 }
 public record Shelf(string Id, string Name, Kind Type, Track[] Items, Identity Info)
 {
     public string Title => Info.Alias != "" ? Info.Alias : Info.Name != "" ? Info.Name : Name;
-    public Track Continue(Dictionary<string, Progress> history) =>
-        Items.Where(t => history.GetValueOrDefault(t.Key)?.Resume > 0).MaxBy(t => history[t.Key].Updated)
-        ?? Items.FirstOrDefault(t => t.Season != 0 && history.GetValueOrDefault(t.Key)?.Watched != true) ?? Items[0];
+    public Track Continue(Dictionary<string, Progress> history)
+    {
+        if (Type == Kind.Series)
+        {
+            // Reopening an earlier episode must not rewind the whole show.
+            var furthest = Items.Where(t => t.Season > 0 &&
+                history.GetValueOrDefault(t.Key) is { Watched: true } or { Position: > 0 })
+                .MaxBy(t => (t.Season, Math.Max(t.Last, t.Episode), history[t.Key].Updated));
+            if (furthest != null)
+            {
+                if (history[furthest.Key].ResumeFor(furthest) > 0) return furthest;
+                return Items.Where(t => t.Season > furthest.Season ||
+                    t.Season == furthest.Season && t.Episode > Math.Max(furthest.Last, furthest.Episode))
+                    .MinBy(t => (t.Season, t.Episode)) ?? furthest;
+            }
+        }
+        return Items.Where(t => history.GetValueOrDefault(t.Key)?.ResumeFor(t) > 0).MaxBy(t => history[t.Key].Updated)
+            ?? Items.FirstOrDefault(t => t.Season != 0 && history.GetValueOrDefault(t.Key)?.Watched != true) ?? Items[0];
+    }
 }
 public static class Names
 {
